@@ -1,0 +1,10 @@
+name: cfd-ns
+channels:
+  - conda-forge
+dependencies:
+ - python
+ - numpy
+ - scipy
+ - spyder
+ - matplotlib
+ - numba
