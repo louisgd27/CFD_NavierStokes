@@ -17,6 +17,63 @@ def make_grid(prm):
     return np.meshgrid(x, y, indexing="ij")
 
 
+def get_field_params(FIELD, u, v, p):
+    """Renvoie les paramètres de tracé associés à FIELD.
+
+    Retourne
+    --------
+    data  : tableau 2D à tracer
+    cmap  : colormap associée
+    label : titre de la colorbar
+    """
+    params = {
+        "Velocity": (np.sqrt(u**2 + v**2), "rainbow", "Velocity [m/s]"),
+        "X-Velocity": (u, "rainbow", "X-Velocity [m/s]"),
+        "Y-Velocity": (v, "rainbow", "Y-Velocity [m/s]"),
+        "Pressure": (p, "coolwarm", "Pressure [Pa]"),
+        
+        # Exemples d'ajouts possibles, sous réserve d'ajouter les grad en paramètres:
+        # "Vorticity": (np.gradient(v, axis=0) - np.gradient(u, axis=1), "seismic", "Vorticity [1/s]"),
+    }
+    if FIELD not in params:
+        raise ValueError(
+            f"FIELD inconnu : '{FIELD}'. Choix possibles : {list(params.keys())}"
+        )
+    return params[FIELD]
+
+
+def plot_field(prm, u, v, p, FIELD="Velocity", t=None, fig=None, pause=0.0):
+    """Trace un seul champ (selon FIELD) sur une figure matplotlib.
+
+    FIELD : str, nom du champ à tracer ("Velocity" ou "Pressure").
+    t     : temps affiché dans le titre (facultatif).
+    fig   : figure existante à réutiliser (tracé du transitoire), sinon nouvelle.
+    pause : si > 0, met à jour l'affichage pendant `pause` secondes
+            (utilisé par le tracé en direct de run_simulation).
+    """
+    X, Y = make_grid(prm)
+    data, cmap, label = get_field_params(FIELD, u, v, p)
+
+    if fig is None:
+        fig = plt.figure(figsize=(7, 5))
+    fig.clf()
+
+    ax = fig.add_subplot(111)
+    cs = ax.contourf(X, Y, data, levels=30, cmap=cmap)
+    fig.colorbar(cs, ax=ax).set_label(label, fontsize=14)
+    ax.set_aspect("equal")
+    ax.set_xlabel("x [m]")
+    ax.set_ylabel("y [m]")
+    if t is not None:
+        ax.set_title(f"t = {t:.2f} s")
+
+    fig.tight_layout()
+    if pause > 0:
+        fig.canvas.draw_idle()
+        plt.pause(pause)
+    return fig
+
+
 def plot_fields(prm, u, v, p, t=None, fig=None, pause=0.0):
     """Module de la vitesse (gauche) et pression (droite).
 

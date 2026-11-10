@@ -18,14 +18,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import matplotlib.pyplot as plt
 
 from postprocess.save_load import load_run, latest_run
-from postprocess.plots import plot_fields, plot_components, plot_history, save_figure
+from postprocess.plots import plot_field, plot_fields, plot_components, plot_history, save_figure
 
 # ----------------------------------------------------------------------------
 # Réglages
 # ----------------------------------------------------------------------------
 RUN_FOLDER = None        # ex. "results/run_Re100_N41_m1_p1" ; None = dernier run
 SAVE_FIGURES = False     # True : enregistre aussi les .png dans le dossier du run
-
+FIELD = "Velocity"       # "Velocity", "X-Velocity", "Y-Velocity", "Pressure"
 
 def main():
     # Priorité : argument ligne de commande > RUN_FOLDER > dernier run
@@ -43,12 +43,12 @@ def main():
     # ------------------------------------------------------------------
     # Graphes (ajouter / retirer ici selon le besoin)
     # ------------------------------------------------------------------
-    figures = {
-        "fields": plot_fields(prm, u, v, p, t=t_final),
-        "components": plot_components(prm, u, v, t=t_final),
+    figures = {"field": plot_field(prm, u, v, p, FIELD=FIELD, t=t_final),
+        #"fields": plot_fields(prm, u, v, p, t=t_final),
+        #"components": plot_components(prm, u, v, t=t_final),
     }
-    if len(hist.get("t", [])) > 1:
-        figures["history"] = plot_history(hist)
+    #if len(hist.get("t", [])) > 1:
+    #    figures["history"] = plot_history(hist)
 
     if SAVE_FIGURES:
         for name, fig in figures.items():
