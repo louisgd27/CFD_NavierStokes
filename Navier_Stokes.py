@@ -15,6 +15,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 from numba import njit
 
+""" Faire de l'implicite sur la diffusion (pour des raisons de pas de temps, pas spatial ?) : 
+Crank-Nicholson (ou backward Euler) + SOR pour résoudre le système tridiagonal
+AMR : raffinement adaptatif de la grille (pour les coins du couvercle) ? """
+
 
 # ----------------------------------------------------------------------------
 # Conditions aux limites
@@ -78,12 +82,12 @@ def update_phi_method_2(phi_n, u, v, dx, dy, dt, nu):
     phi_np1 = phi_n.copy()
     phi = phi_n[1:-1, 1:-1]
 
-    dTdx = (phi_n[2:, 1:-1] - phi_n[:-2, 1:-1]) / (2.0 * dx)
-    dTdy = (phi_n[1:-1, 2:] - phi_n[1:-1, :-2]) / (2.0 * dy)
-    d2Tdx2 = (phi_n[2:, 1:-1] - 2.0 * phi + phi_n[:-2, 1:-1]) / dx**2
-    d2Tdy2 = (phi_n[1:-1, 2:] - 2.0 * phi + phi_n[1:-1, :-2]) / dy**2
-    d2Tdxdy = (phi_n[2:, 2:] - phi_n[2:, :-2]
-               - phi_n[:-2, 2:] + phi_n[:-2, :-2]) / (4.0 * dx * dy)
+    dphidx = (phi_n[2:, 1:-1] - phi_n[:-2, 1:-1]) / (2.0 * dx)
+    dphidy = (phi_n[1:-1, 2:] - phi_n[1:-1, :-2]) / (2.0 * dy)
+    d2phidx2 = (phi_n[2:, 1:-1] - 2.0 * phi + phi_n[:-2, 1:-1]) / dx**2
+    d2phidy2 = (phi_n[1:-1, 2:] - 2.0 * phi + phi_n[1:-1, :-2]) / dy**2
+    d2phidxdy = (phi_n[2:, 2:] - phi_n[2:, :-2]
+                 - phi_n[:-2, 2:] + phi_n[:-2, :-2]) / (4.0 * dx * dy)
 
     dudx = (u[2:, 1:-1] - u[:-2, 1:-1]) / (2.0 * dx)
     dudy = (u[1:-1, 2:] - u[1:-1, :-2]) / (2.0 * dy)
@@ -93,32 +97,184 @@ def update_phi_method_2(phi_n, u, v, dx, dy, dt, nu):
     uu = u[1:-1, 1:-1]
     vv = v[1:-1, 1:-1]
 
-    adv1 = uu * dTdx + vv * dTdy
-    adv2 = (uu * uu * d2Tdx2 + 2.0 * uu * vv * d2Tdxdy + vv * vv * d2Tdy2
-            + (uu * dudx + vv * dudy) * dTdx
-            + (uu * dvdx + vv * dvdy) * dTdy)
+    adv1 = uu * dphidx + vv * dphidy
+    adv2 = (uu * uu * d2phidx2 + 2.0 * uu * vv * d2phidxdy + vv * vv * d2phidy2
+            + (uu * dudx + vv * dudy) * dphidx
+            + (uu * dvdx + vv * dvdy) * dphidy)
+    diff = nu * (d2phidx2 + d2phidy2)
 
-    phi_np1[1:-1, 1:-1] = (phi + dt * (-adv1 + nu * (d2Tdx2 + d2Tdy2))
+    phi_np1[1:-1, 1:-1] = (phi + dt * (-adv1 + diff)
                            + 0.5 * dt * dt * adv2)
     return phi_np1
 
 
 @njit(cache=True)
 def update_phi_method_3(phi_n, u, v, dx, dy, dt, nu):
-    """Lax-Friedrichs (ordre 1) + diffusion physique.
-    Attention : très diffusif (visc. numérique ~ dx^2/(4 dt)), peu adapté ici."""
+    """Lax-Wendroff (advection, ordre 2) + diffusion Crank-Nicolson (SOR).
+
+    Pas 1 (explicite) : phi* = phi^n + dt*(-adv1) + dt^2/2 * adv2     (advection seule)
+    Pas 2 (implicite) : (I - dt/2 * nu * Lap) phi^{n+1} = phi* + dt/2 * nu * Lap(phi^n)
+    Le système linéaire du pas 2 est résolu par SOR (bords : valeurs de phi^n).
+    """
+    # Paramètres du solveur SOR
+    w = 1.6              # sur-relaxation (matrice à diagonale dominante : 1 <= w < 2)
+    max_iter = 200
+    tol = 1e-10
+
     phi_np1 = phi_n.copy()
-    c = phi_n[1:-1, 1:-1]
-    dTdx = (phi_n[2:, 1:-1] - phi_n[:-2, 1:-1]) / (2.0 * dx)
-    dTdy = (phi_n[1:-1, 2:] - phi_n[1:-1, :-2]) / (2.0 * dy)
-    sumx = phi_n[2:, 1:-1] - 2.0 * c + phi_n[:-2, 1:-1]
-    sumy = phi_n[1:-1, 2:] - 2.0 * c + phi_n[1:-1, :-2]
-    adv = u[1:-1, 1:-1] * dTdx + v[1:-1, 1:-1] * dTdy
-    phi_np1[1:-1, 1:-1] = (c - dt * adv + 0.25 * (sumx + sumy)
-                           + dt * nu * (sumx / dx**2 + sumy / dy**2))
+    phi = phi_n[1:-1, 1:-1]
+
+    dphidx = (phi_n[2:, 1:-1] - phi_n[:-2, 1:-1]) / (2.0 * dx)
+    dphidy = (phi_n[1:-1, 2:] - phi_n[1:-1, :-2]) / (2.0 * dy)
+    d2phidx2 = (phi_n[2:, 1:-1] - 2.0 * phi + phi_n[:-2, 1:-1]) / dx**2
+    d2phidy2 = (phi_n[1:-1, 2:] - 2.0 * phi + phi_n[1:-1, :-2]) / dy**2
+    d2phidxdy = (phi_n[2:, 2:] - phi_n[2:, :-2]
+                 - phi_n[:-2, 2:] + phi_n[:-2, :-2]) / (4.0 * dx * dy)
+
+    dudx = (u[2:, 1:-1] - u[:-2, 1:-1]) / (2.0 * dx)
+    dudy = (u[1:-1, 2:] - u[1:-1, :-2]) / (2.0 * dy)
+    dvdx = (v[2:, 1:-1] - v[:-2, 1:-1]) / (2.0 * dx)
+    dvdy = (v[1:-1, 2:] - v[1:-1, :-2]) / (2.0 * dy)
+
+    uu = u[1:-1, 1:-1]
+    vv = v[1:-1, 1:-1]
+
+    adv1 = uu * dphidx + vv * dphidy
+    adv2 = (uu * uu * d2phidx2 + 2.0 * uu * vv * d2phidxdy + vv * vv * d2phidy2
+            + (uu * dudx + vv * dudy) * dphidx
+            + (uu * dvdx + vv * dvdy) * dphidy)
+
+    # --- Pas 1 : advection Lax-Wendroff (explicite, sans diffusion) ---
+    phi_star = phi - dt * adv1 + 0.5 * dt * dt * adv2
+
+    # --- Pas 2 : diffusion Crank-Nicolson ---
+    r = 0.5 * dt * nu
+    cx = r / dx**2
+    cy = r / dy**2
+    diag = 1.0 + 2.0 * (cx + cy)
+
+    # Second membre : phi* + (dt/2) * nu * Lap(phi^n)
+    rhs = phi_star + r * (d2phidx2 + d2phidy2)
+
+    # Initialisation du SOR avec phi* (bords = phi^n, déjà dans phi_np1)
+    phi_np1[1:-1, 1:-1] = phi_star
+
+    Nx, Ny = phi_n.shape
+    for it in range(max_iter):
+        max_diff = 0.0
+        for i in range(1, Nx - 1):
+            for j in range(1, Ny - 1):
+                phi_gs = (rhs[i - 1, j - 1]
+                          + cx * (phi_np1[i + 1, j] + phi_np1[i - 1, j])
+                          + cy * (phi_np1[i, j + 1] + phi_np1[i, j - 1])) / diag
+                new = (1.0 - w) * phi_np1[i, j] + w * phi_gs
+                diff_ij = abs(new - phi_np1[i, j])
+                if diff_ij > max_diff:
+                    max_diff = diff_ij
+                phi_np1[i, j] = new
+        if max_diff < tol:
+            break
+
     return phi_np1
 
 
+@njit(cache=True)
+def _diffusion_operator(Y, dx, dy, nu):
+    """nu * Laplacien (différences centrées) sur les noeuds intérieurs."""
+    return nu * ((Y[2:, 1:-1] - 2.0 * Y[1:-1, 1:-1] + Y[:-2, 1:-1]) / dx**2
+                 + (Y[1:-1, 2:] - 2.0 * Y[1:-1, 1:-1] + Y[1:-1, :-2]) / dy**2)
+
+
+@njit(cache=True)
+def update_phi_method_4(phi_n, u, v, dx, dy, dt, nu):
+    """Lax-Wendroff (advection, ordre 2) + diffusion RKC2 (explicite, stabilisé).
+
+    Pas 1 : phi* = phi^n - dt*adv1 + dt^2/2 * adv2            (advection seule)
+    Pas 2 : phi^{n+1} = RKC2( d(phi)/dt = nu*Lap(phi) ) à partir de phi*
+            avec s étages choisis pour que dt * rayon_spectral <= beta(s).
+    Les bords restent figés à leurs valeurs de phi^n.
+    """
+    eps = 2.0 / 13.0                 # amortissement
+    beta_coef = 0.653                # frontière de stabilité : beta(s) ~ 0.653 * (s^2 - 1)
+
+    phi_np1 = phi_n.copy()
+    phi = phi_n[1:-1, 1:-1]
+
+    dphidx = (phi_n[2:, 1:-1] - phi_n[:-2, 1:-1]) / (2.0 * dx)
+    dphidy = (phi_n[1:-1, 2:] - phi_n[1:-1, :-2]) / (2.0 * dy)
+    d2phidx2 = (phi_n[2:, 1:-1] - 2.0 * phi + phi_n[:-2, 1:-1]) / dx**2
+    d2phidy2 = (phi_n[1:-1, 2:] - 2.0 * phi + phi_n[1:-1, :-2]) / dy**2
+    d2phidxdy = (phi_n[2:, 2:] - phi_n[2:, :-2]
+                 - phi_n[:-2, 2:] + phi_n[:-2, :-2]) / (4.0 * dx * dy)
+
+    dudx = (u[2:, 1:-1] - u[:-2, 1:-1]) / (2.0 * dx)
+    dudy = (u[1:-1, 2:] - u[1:-1, :-2]) / (2.0 * dy)
+    dvdx = (v[2:, 1:-1] - v[:-2, 1:-1]) / (2.0 * dx)
+    dvdy = (v[1:-1, 2:] - v[1:-1, :-2]) / (2.0 * dy)
+
+    uu = u[1:-1, 1:-1]
+    vv = v[1:-1, 1:-1]
+
+    adv1 = uu * dphidx + vv * dphidy
+    adv2 = (uu * uu * d2phidx2 + 2.0 * uu * vv * d2phidxdy + vv * vv * d2phidy2
+            + (uu * dudx + vv * dudy) * dphidx
+            + (uu * dvdx + vv * dvdy) * dphidy)
+
+    # --- Pas 1 : advection Lax-Wendroff (explicite, sans diffusion) ---
+    phi_np1[1:-1, 1:-1] = phi - dt * adv1 + 0.5 * dt * dt * adv2
+
+    # --- Pas 2 : diffusion par RKC2, partant de phi* (bords = phi^n, figés) ---
+    # Nombre d'étages s : dt * rayon_spectral <= beta(s)
+    rho_spec = 4.0 * nu * (1.0 / dx**2 + 1.0 / dy**2)
+    s = 2
+    while beta_coef * (s * s - 1.0) < dt * rho_spec:
+        s += 1
+
+    # Coefficients RKC2 (polynômes de Chebyshev et dérivées en w0)
+    w0 = 1.0 + eps / (s * s)
+    T = np.zeros(s + 1)
+    dT = np.zeros(s + 1)
+    d2T = np.zeros(s + 1)
+    T[0] = 1.0
+    T[1] = w0
+    dT[1] = 1.0
+    for j in range(2, s + 1):
+        T[j] = 2.0 * w0 * T[j - 1] - T[j - 2]
+        dT[j] = 2.0 * T[j - 1] + 2.0 * w0 * dT[j - 1] - dT[j - 2]
+        d2T[j] = 4.0 * dT[j - 1] + 2.0 * w0 * d2T[j - 1] - d2T[j - 2]
+
+    w1 = dT[s] / d2T[s]
+    b = np.zeros(s + 1)
+    for j in range(2, s + 1):
+        b[j] = d2T[j] / dT[j] ** 2
+    b[0] = b[2]
+    b[1] = b[2]
+
+    Y0 = phi_np1.copy()                       # phi* (avec bords phi^n)
+    F0 = _diffusion_operator(Y0, dx, dy, nu)
+
+    Yjm2 = Y0
+    Yjm1 = Y0.copy()
+    Yjm1[1:-1, 1:-1] = Y0[1:-1, 1:-1] + (b[1] * w1) * dt * F0     # étage 1
+
+    for j in range(2, s + 1):
+        a_jm1 = 1.0 - b[j - 1] * T[j - 1]
+        mu = 2.0 * b[j] * w0 / b[j - 1]
+        nuj = -b[j] / b[j - 2]
+        mu_t = 2.0 * b[j] * w1 / b[j - 1]
+        gam_t = -a_jm1 * mu_t
+
+        Fjm1 = _diffusion_operator(Yjm1, dx, dy, nu)
+        Yj = Y0.copy()
+        Yj[1:-1, 1:-1] = ((1.0 - mu - nuj) * Y0[1:-1, 1:-1]
+                          + mu * Yjm1[1:-1, 1:-1]
+                          + nuj * Yjm2[1:-1, 1:-1]
+                          + mu_t * dt * Fjm1
+                          + gam_t * dt * F0)
+        Yjm2 = Yjm1
+        Yjm1 = Yj
+
+    return Yjm1
 # ----------------------------------------------------------------------------
 # Étape 2 : équation de Poisson pour la pression
 # ----------------------------------------------------------------------------
@@ -206,7 +362,10 @@ def apply_pressure_correction(u_star, v_star, p, dx, dy, dt, rho, U):
     v_np1 = v_star.copy()
     u_np1[1:-1, 1:-1] -= (dt / rho) * (p[2:, 1:-1] - p[:-2, 1:-1]) / (2.0 * dx)
     v_np1[1:-1, 1:-1] -= (dt / rho) * (p[1:-1, 2:] - p[1:-1, :-2]) / (2.0 * dy)
+
+    # Applying the velocity boundary conditions after the pressure correction
     apply_velocity_boundary_conditions(u_np1, v_np1, U)
+
     return u_np1, v_np1
 
 
@@ -281,7 +440,7 @@ def plot_xvelocity_yvelocity(X, Y, u, v, p, t=None, fig=None):
 def run_simulation(coef, plot=False, verbose=True):
 
     update_phi = {1: update_phi_method_1, 2: update_phi_method_2,
-                  3: update_phi_method_3}[coef["METHOD"]]
+                  3: update_phi_method_3, 4: update_phi_method_4}[coef["METHOD"]]
     
     Nx, Ny = coef["Nx"], coef["Ny"]
     dx, dy, dt = coef["dx"], coef["dy"], coef["dt"]
@@ -296,7 +455,7 @@ def run_simulation(coef, plot=False, verbose=True):
 
     for n in range(1, coef["Nt"] + 1):
         t = n * dt
-        U = coef["U_of_t"](t)
+        U = coef["U_of_t"](t, coef["U"], coef["tau"]) 
 
         # step 1 : transport + diffusion 
         u_star = update_phi(u, u, v, dx, dy, dt, nu)
@@ -345,28 +504,33 @@ def main(coef):
     plt.show()
     return u, v, p
 
+def inlet(t, U0, tau):
+    """ Exemple de condition d'entrée variable dans le temps (ici sinus). """
+    return U0 * (1.0 - np.exp(-t / tau))
+
 
 if __name__ == "__main__":
     # Physique : on fixe le nombre de Reynolds Re = U*Lx/nu
     Lx = 1.0
     Ly = 1.0
     U0 = 1.0
+    tau = Lx
     Re = 100.0
     rho = 1.0
     nu = U0 * Lx / Re
-    tmax = 50.0
+    tmax = 200.0
 
     # Numérique
-    METHOD = 1          # 1: upwind+centré ; 2: Lax-Wendroff ; 3: Lax-Friedrichs (non fonctionnel)
-    Nx = 41             
+    METHOD = 4         # 1: upwind+centré ; 2: Lax-Wendroff ; 3: Lax-Friedrichs (non fonctionnel)
+    Nx = 81             
     dx = Lx / (Nx - 1)
     Ny = 1 + int(round(Ly / dx))
     dy = dx
     # dt choisi automatiquement (convection + diffusion explicites)
-    dt = 0.0015 # 0.5 / (U0 / dx + U0 / dy + 2.0 * nu * (1.0 / dx**2 + 1.0 / dy**2))
+    dt = 0.008 # 0.5 / (U0 / dx + U0 / dy + 2.0 * nu * (1.0 / dx**2 + 1.0 / dy**2))
     Nt = int(round(tmax / dt))
     n_iter_max_p = 200     # max d'itérations SOR par pas de temps
-    w = 1.8                    # sur-relaxation (optimum ~ 2/(1+sin(pi/N)) ~ 1.9)
+    w = 1.8                    # sur-relaxation (optimum pour dy=dx ~ 2/(1+sin(pi/N)) ~ 1.9)
     tol_rel = 1e-5             # arrêt SOR : résidu < tol_rel * ||f||
     tol_abs = 1e-10
     tol_steady = 3e-4          # arrêt si max|du/dt| < tol_steady
@@ -376,7 +540,7 @@ if __name__ == "__main__":
     y = np.linspace(0, Ly, Ny)
     X, Y = np.meshgrid(x, y, indexing='ij')
 
-    parameters = {"Lx": Lx, "Ly": Ly, "U": U0, "Re": Re, "rho": rho, "nu": nu, "U_of_t": lambda t: U0,   # U(t) : constant ici, modifiable
+    parameters = {"Lx": Lx, "Ly": Ly, "U": U0, "tau": tau, "Re": Re, "rho": rho, "nu": nu, "U_of_t": inlet,   # U(t) : constant ici, modifiable
         "tmax": tmax, "METHOD": METHOD, "Nx": Nx, "Ny": Ny, "dx": dx, "dy": dy, "dt": dt, "Nt": Nt,
         "n_iter_max_p": n_iter_max_p, "w": w, "tol_rel": tol_rel, "tol_abs": tol_abs, 
         "tol_steady": tol_steady, "PLOT_EVERY": PLOT_EVERY, "x": x, "y": y, "X": X, "Y": Y}
