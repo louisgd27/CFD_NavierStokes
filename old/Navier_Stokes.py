@@ -1,4 +1,6 @@
 """
+[ANCIEN FICHIER - 1ERE VERSION]
+
 Cavité entraînée 2D (lid-driven cavity) - Navier-Stokes incompressible
 Méthode à pas fractionnaire (projection) :
     1) transport + diffusion  : u^n  -> u*
