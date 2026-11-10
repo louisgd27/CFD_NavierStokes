@@ -1,0 +1,5 @@
+# Fichiers Python compilés
+__pycache__/
+*.py[cod]
+
+results/
