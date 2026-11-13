@@ -57,7 +57,8 @@ def solve_sor(p, f, dx, dy, w, max_iter, tol_rel, tol_abs):
         apply_pressure_boundary_conditions(p)
 
         # unicity : mean of the pressure field is set to zero
-        p -= np.mean(p)
+        p_mean = np.mean(p)
+        p -= p_mean
 
         # Break the loop if the residual is below the target
         res = l2_residual(p, f, dx, dy)
@@ -75,11 +76,18 @@ PRESSURE_SOLVERS = {1: solve_sor, 2: solve_xxx}
 # ----------------------------------------------------------------------------
 # Étape 3 : correction de pression
 # ----------------------------------------------------------------------------
+
+@njit(cache=True)
 def apply_pressure_correction(u_star, v_star, p, dx, dy, dt, rho, U):
     """ u^{n+1} = u* - dt/rho grad(p)  for the iner nodes, BC are applied after the correction """
+    nx, ny = u_star.shape
     u_np1 = u_star.copy()
     v_np1 = v_star.copy()
-    u_np1[1:-1, 1:-1] -= (dt / rho) * (p[2:, 1:-1] - p[:-2, 1:-1]) / (2.0 * dx)
-    v_np1[1:-1, 1:-1] -= (dt / rho) * (p[1:-1, 2:] - p[1:-1, :-2]) / (2.0 * dy)
+    cu = dt / (rho * 2.0 * dx)
+    cv = dt / (rho * 2.0 * dy)
+    for i in range(1, nx - 1):
+        for j in range(1, ny - 1):
+            u_np1[i, j] -= cu * (p[i + 1, j] - p[i - 1, j])
+            v_np1[i, j] -= cv * (p[i, j + 1] - p[i, j - 1])
     apply_velocity_boundary_conditions(u_np1, v_np1, U)
     return u_np1, v_np1

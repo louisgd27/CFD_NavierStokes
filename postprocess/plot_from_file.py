@@ -18,14 +18,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import matplotlib.pyplot as plt
 
 from postprocess.save_load import load_run, latest_run
-from postprocess.plots import plot_field, plot_fields, plot_components, plot_history, save_figure
+from postprocess.plots import plot_field, plot_history, save_figure
 
 # ----------------------------------------------------------------------------
 # Réglages
 # ----------------------------------------------------------------------------
 RUN_FOLDER = None        # ex. "results/run_Re100_N41_m1_p1" ; None = dernier run
 SAVE_FIGURES = False     # True : enregistre aussi les .png dans le dossier du run
-FIELD = "Velocity"       # "Velocity", "X-Velocity", "Y-Velocity", "Pressure"
+FIELDS = ["Velocity", "Pressure", "X-Velocity"] # Liste des champs à tracer
+PLOT_HISTORY = True      # True pour tracer l'historique des résidus
 
 def main():
     # Priorité : argument ligne de commande > RUN_FOLDER > dernier run
@@ -43,13 +44,16 @@ def main():
     # ------------------------------------------------------------------
     # Graphes (ajouter / retirer ici selon le besoin)
     # ------------------------------------------------------------------
-    figures = {"field": plot_field(prm, u, v, p, FIELD=FIELD, t=t_final),
-        #"fields": plot_fields(prm, u, v, p, t=t_final),
-        #"components": plot_components(prm, u, v, t=t_final),
-    }
-    #if len(hist.get("t", [])) > 1:
-    #    figures["history"] = plot_history(hist)
+    figures = {}
+    # Génération d'une figure pour chaque champ demandé
+    for field_name in FIELDS:
+        figures[f"field_{field_name}"] = plot_field(prm, u, v, p, FIELD=field_name, t=t_final)
 
+    # Ajout du tracé de l'historique si activé et données disponibles
+    if PLOT_HISTORY and len(hist.get("t", [])) > 1:
+        figures["history"] = plot_history(hist)
+
+    # Sauvegarde des figures si demandé
     if SAVE_FIGURES:
         for name, fig in figures.items():
             save_figure(fig, folder / f"{name}.png")
