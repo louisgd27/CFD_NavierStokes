@@ -78,7 +78,7 @@ class Params:
 
     def U_t(self, t):
         """Rampe du sujet : U0 (1 - exp(-t/tau)), tau = Lx/U0."""
-        return 1.0 - math.exp(-t * self.U0 / self.Lx)
+        return self.U0 * (1.0 - math.exp(-t * self.U0 / self.Lx))
 
 
 if __name__ == "__main__":

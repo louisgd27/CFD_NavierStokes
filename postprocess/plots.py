@@ -109,22 +109,6 @@ def plot_fields(prm, u, v, p, t=None, fig=None, pause=0.0):
     return fig
 
 
-def plot_components(prm, u, v, t=None):
-    """Composante x (gauche) et composante y (droite) de la vitesse."""
-    X, Y = make_grid(prm)
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    for ax, field, label in zip(axes, (u, v), ("X-Velocity [m/s]", "Y-Velocity [m/s]")):
-        cs = ax.contourf(X, Y, field, levels=30, cmap="rainbow")
-        fig.colorbar(cs, ax=ax).set_label(label, fontsize=14)
-        ax.set_aspect("equal")
-        ax.set_xlabel("x [m]")
-    axes[0].set_ylabel("y [m]")
-    if t is not None:
-        axes[0].set_title(f"t = {t:.2f} s")
-    fig.tight_layout()
-    return fig
-
-
 def plot_history(hist):
     """Trace chaque série de l'historique en fonction du temps (une case par série)."""
     keys = [k for k in hist if k != "t"]
@@ -137,7 +121,6 @@ def plot_history(hist):
     axes[-1, 0].set_xlabel("t [s]")
     fig.tight_layout()
     return fig
-
 
 def save_figure(fig, path, dpi=200):
     """Enregistre une figure (l'extension de `path` donne le format : .png, .pdf...)."""

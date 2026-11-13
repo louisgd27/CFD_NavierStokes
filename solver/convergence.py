@@ -18,6 +18,15 @@ def l2_residual(p, f, dx, dy):
 def divergence_norms(u, v, dx, dy):
     """(RMS, max) de la divergence centrée aux noeuds intérieurs.
     Le max se situe au coin du couvercle (singularité u: 0 -> U)."""
-    div = ((u[2:, 1:-1] - u[:-2, 1:-1]) / (2.0 * dx)
-           + (v[1:-1, 2:] - v[1:-1, :-2]) / (2.0 * dy))
-    return np.sqrt(np.mean(div**2)), np.max(np.abs(div))
+    Nx, Ny = u.shape
+    somme = 0.0
+    dmax = 0.0
+    for i in range(1, Nx - 1):
+        for j in range(1, Ny - 1):
+            d = ((u[i + 1, j] - u[i - 1, j]) / (2.0 * dx)
+                 + (v[i, j + 1] - v[i, j - 1]) / (2.0 * dy))
+            somme += d * d
+            ad = abs(d)
+            if ad > dmax:
+                dmax = ad
+    return np.sqrt(somme / ((Nx - 2) * (Ny - 2))), dmax
