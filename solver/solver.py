@@ -18,7 +18,7 @@ jamais l'objet `Params` ni des variables globales : numba "fige" les globales à
 compilation (et dans le cache disque avec cache=True), donc les modifier
 ensuite n'aurait aucun effet.
 """
-
+import time
 import numpy as np
 from solver.boundary import apply_velocity_boundary_conditions
 from solver.advection_diffusion import ADVECTION_DIFFUSION_SOLVERS
@@ -58,6 +58,15 @@ def run_simulation(prm, verbose=True):
     fig = None                                              # figure du tracé en direct
     hist = {"t": [], "div": [], "n_pressure": [], "du_dt": []}
 
+    # ----------------------------------------------------------------------------
+    # Chronométrage : temps cumulé par étape, étiqueté avec la méthode utilisée
+    # ----------------------------------------------------------------------------
+
+    cle_adv = f"1_advection_diffusion (méthode {prm.advection_diffusion_method})"
+    cle_p   = f"2_pression (méthode {prm.pressure_method})"
+    temps = {cle_adv: 0.0, cle_p: 0.0, "3_correction": 0.0}
+    t_debut = time.perf_counter()
+
     def sample(n, t, n_iter, res, du):
         """Ajoute un point à l'historique et affiche la ligne de suivi.
         (Lit u et v courants : ils sont mis à jour dans la boucle ci-dessous.)"""
@@ -78,18 +87,24 @@ def run_simulation(prm, verbose=True):
         U = prm.U_t(t)                 # vitesse du couvercle (rampe du sujet)
 
         # Étape 1 : transport + diffusion  (u^n -> u*)
+        t0 = time.perf_counter()
         u_star = update_phi(u, u, v, dx, dy, dt, nu)
         v_star = update_phi(v, u, v, dx, dy, dt, nu)
         apply_velocity_boundary_conditions(u_star, v_star, U)
+        temps[cle_adv] += time.perf_counter() - t0
 
         # Étape 2 : pression, lap(p) = rho/dt * div(u*)
         # (on repart de la pression du pas précédent comme estimation initiale)
+        t0 = time.perf_counter()
         f = source_term(u_star, v_star, dx, dy, dt, rho)
         p, n_iter, res = solve_p(p, f, dx, dy, prm.w_sor, prm.n_iter_max_p,
                                  prm.tol_rel, prm.tol_abs)
+        temps[cle_p] += time.perf_counter() - t0
 
         # Étape 3 : correction pour rendre le champ à divergence nulle
+        t0 = time.perf_counter()
         u_new, v_new = apply_pressure_correction(u_star, v_star, p, dx, dy, dt, rho, U)
+        temps["3_correction"] += time.perf_counter() - t0
 
         # Variation maximale de vitesse par unité de temps (critère de convergence)
         du = max(np.max(np.abs(u_new - u)), np.max(np.abs(v_new - v))) / dt
@@ -114,5 +129,16 @@ def run_simulation(prm, verbose=True):
             if verbose:
                 print(f"Régime permanent atteint à t = {t:.3f} s (it {n})")
             break
+
+    # ------------------------------------------------------------------
+    # Bilan des temps de calcul (après la boucle)
+    # ------------------------------------------------------------------
+    temps["total"] = time.perf_counter() - t_debut
+    hist["temps"] = temps          # sauvegardé avec l'historique
+
+    if verbose:
+        print("\n--- Temps de calcul ---")
+        for nom, duree in temps.items():
+            print(f"{nom:<40} {duree:8.3f} s")
 
     return u, v, p, hist
