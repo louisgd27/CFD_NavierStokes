@@ -9,6 +9,7 @@ depuis main.py (au moment du run) ou plot_from_file.py (a posteriori).
 import numpy as np
 import matplotlib.pyplot as plt
 
+#CM_TO_INCH = 1.0 / 2.54
 
 def make_grid(prm):
     """Grilles X, Y de taille (Nx, Ny), indexées [i, j] <-> (x, y)."""
@@ -55,7 +56,8 @@ def plot_field(prm, u, v, p, FIELD="Velocity", t=None, fig=None, pause=0.0):
     data, cmap, label = get_field_params(FIELD, u, v, p)
 
     if fig is None:
-        fig = plt.figure(figsize=(7, 5))
+        fig = plt.figure(figsize=(7,5))
+        # fig = plt.figure(figsize=(10 * CM_TO_INCH, 5 * CM_TO_INCH))
     fig.clf()
 
     ax = fig.add_subplot(111)
