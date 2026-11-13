@@ -134,7 +134,6 @@ def run_simulation(prm, verbose=True):
     # Bilan des temps de calcul (après la boucle)
     # ------------------------------------------------------------------
     temps["total"] = time.perf_counter() - t_debut
-    hist["temps"] = temps          # sauvegardé avec l'historique
 
     if verbose:
         print("\n--- Temps de calcul ---")
