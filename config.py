@@ -21,7 +21,7 @@ class Params:
     Nx: int = 41             # nombre de noeuds en x
 
     # --- Temps ---
-    tmax: float = 50.0
+    tmax: float = 40.0
     dt_fixed: float = None   # None -> dt automatique (critère explicite)
 
     # --- Méthodes ---
@@ -30,9 +30,9 @@ class Params:
     
     # --- Pression (SOR) ---
     w: float = None          # None -> w optimal théorique
-    n_iter_max_p: int = 200
-    tol_rel: float = 1e-5
-    tol_abs: float = 1e-10
+    n_iter_max_p: int = 300
+    tol_rel: float = 0.0
+    tol_abs: float = 5e-4
 
     # --- Arrêt ---
     tol_steady: float = 3e-4
