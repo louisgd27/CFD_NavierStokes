@@ -4,6 +4,7 @@ save_load.py - Sauvegarde et rechargement d'un run.
 Chaque run a son propre dossier  results/run_Re100_N41_m1_p1/  contenant :
     fields.npz   : champs finaux u, v, p
     history.npz  : séries temporelles (t, div, n_pressure, du_dt, ...)
+    phys.npz : K(t) et P_lid(t)
     params.json  : paramètres du run (pour pouvoir re-tracer plus tard)
 
 Le nom du dossier encode les paramètres pertinents :
@@ -27,13 +28,14 @@ def run_folder(prm, root="results"):
                          f"_m{prm.advection_diffusion_method}_p{prm.pressure_method}")
 
 
-def save_run(prm, u, v, p, hist, root="results"):
-    """Écrit fields.npz, history.npz et params.json. Renvoie le dossier."""
+def save_run(prm, u, v, p, hist, phys, root="results"):
+    """Écrit fields.npz, history.npz, phys.npz et params.json. Renvoie le dossier."""
     folder = run_folder(prm, root)
     folder.mkdir(parents=True, exist_ok=True)
 
     np.savez(folder / "fields.npz", u=u, v=v, p=p)
     np.savez(folder / "history.npz", **{k: np.array(val) for k, val in hist.items()})
+    np.savez(folder / "phys.npz", **{k: np.array(val) for k, val in phys.items()})
     with open(folder / "params.json", "w") as f:
         json.dump(asdict(prm), f, indent=2)
 
@@ -42,15 +44,17 @@ def save_run(prm, u, v, p, hist, root="results"):
 
 
 def load_run(folder):
-    """Recharge un run sauvegardé. Renvoie (prm, u, v, p, hist)."""
+    """Recharge un run sauvegardé. Renvoie (prm, u, v, p, hist, phys)."""
     folder = Path(folder)
 
     with open(folder / "params.json") as f:
         prm = Params(**json.load(f))
 
     fields = np.load(folder / "fields.npz")
+    phys_path = folder / "phys.npz"
     hist = dict(np.load(folder / "history.npz"))
-    return prm, fields["u"], fields["v"], fields["p"], hist
+    phys = dict(np.load(phys_path)) if phys_path.exists() else {}
+    return prm, fields["u"], fields["v"], fields["p"], hist, phys
 
 
 def latest_run(root="results"):

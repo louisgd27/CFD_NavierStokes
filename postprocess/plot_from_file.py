@@ -18,15 +18,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import matplotlib.pyplot as plt
 
 from postprocess.save_load import load_run, latest_run
-from postprocess.plots import plot_field, plot_history, save_figure
+from postprocess.plots import plot_field, plot_history, plot_phys, save_figure
 
 # ----------------------------------------------------------------------------
 # Réglages
 # ----------------------------------------------------------------------------
 RUN_FOLDER = None        # ex. "results/run_Re100_N41_m1_p1" ; None = dernier run
 SAVE_FIGURES = False     # True : enregistre aussi les .png dans le dossier du run
-FIELDS = ["Velocity", "Pressure", "X-Velocity"] # Liste des champs à tracer
+FIELDS = ["Velocity", "Pressure"] # Liste des champs à tracer
 PLOT_HISTORY = True      # True pour tracer l'historique des résidus
+PLOT_PHYS = True         # K(t) et P_lid(t)
 
 def main():
     # Priorité : argument ligne de commande > RUN_FOLDER > dernier run
@@ -38,7 +39,7 @@ def main():
         folder = latest_run()
     print(f"Run tracé : {folder}")
 
-    prm, u, v, p, hist = load_run(folder)
+    prm, u, v, p, hist, phys = load_run(folder)
     t_final = hist["t"][-1] if len(hist.get("t", [])) > 0 else None
 
     # ------------------------------------------------------------------
@@ -52,6 +53,10 @@ def main():
     # Ajout du tracé de l'historique si activé et données disponibles
     if PLOT_HISTORY and len(hist.get("t", [])) > 1:
         figures["history"] = plot_history(hist)
+
+    if PLOT_PHYS and len(phys.get("t", [])) > 1:
+        for name, fig in plot_phys(phys).items():
+            figures[f"phys_{name}"] = fig
 
     # Sauvegarde des figures si demandé
     if SAVE_FIGURES:
