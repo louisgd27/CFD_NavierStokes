@@ -24,6 +24,7 @@ from solver.boundary import apply_velocity_boundary_conditions
 from solver.advection_diffusion import ADVECTION_DIFFUSION_SOLVERS
 from solver.pressure import PRESSURE_SOLVERS, source_term, apply_pressure_correction
 from solver.convergence import divergence_norms
+from solver.functions import kinetic_energy, lid_power
 from postprocess.plots import plot_fields
 
 # ----------------------------------------------------------------------------
@@ -56,7 +57,7 @@ def run_simulation(prm, verbose=True):
     p = np.zeros((prm.Nx, prm.Ny))
 
     fig = None                                              # figure du tracé en direct
-    hist = {"t": [], "div": [], "n_pressure": [], "du_dt": []}
+    hist = {"t": [], "div": [], "n_pressure": [], "du_dt": [], "K": [], "P_lid": []}
 
     # ----------------------------------------------------------------------------
     # Chronométrage : temps cumulé par étape, étiqueté avec la méthode utilisée
@@ -67,7 +68,7 @@ def run_simulation(prm, verbose=True):
     temps = {cle_adv: 0.0, cle_p: 0.0, "3_correction": 0.0}
     t_debut = time.perf_counter()
 
-    def sample(n, t, n_iter, res, du):
+    def sample(n, t, n_iter, res, du, U_t):
         """Ajoute un point à l'historique et affiche la ligne de suivi.
         (Lit u et v courants : ils sont mis à jour dans la boucle ci-dessous.)"""
         div, div_max = divergence_norms(u, v, dx, dy)
@@ -75,6 +76,8 @@ def run_simulation(prm, verbose=True):
         hist["div"].append(div)
         hist["n_pressure"].append(n_iter)
         hist["du_dt"].append(du)
+        hist["K"].append(kinetic_energy(u, v, dx, dy, rho))
+        hist["P_lid"].append(lid_power(u, v, dx, dy, rho, nu, U_t))
         if verbose:
             print(f"it {n:6d}  t={t:7.3f}  it_p={n_iter:4d}  res_p={res:.2e}  "
                   f"rms(div)={div:.2e}  max|div|={div_max:.2e}  max|du/dt|={du:.2e}")
@@ -121,7 +124,7 @@ def run_simulation(prm, verbose=True):
         steady = (du < prm.tol_steady) and (n > 10)            # régime permanent atteint
 
         if regular or steady:          # dernier point toujours enregistré
-            sample(n, t, n_iter, res, du)
+            sample(n, t, n_iter, res, du, prm.U_t(t))
         if regular and prm.live_plot:  # tracé du transitoire (optionnel)
             fig = plot_fields(prm, u, v, p, t, fig, pause=0.02)
 
