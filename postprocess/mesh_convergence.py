@@ -58,11 +58,11 @@ def get_run(base, N, method, dt_fixed=None):
     folder = run_folder(prm, root=RUNS_DIR)
     if folder.exists() and (folder / "fields.npz").exists() and not RECOMPUTE:
         print(f"  [rechargé] {folder.name}")
-        _, u, v, p, _ = load_run(folder)
+        _, u, v, p, _, _ = load_run(folder)
     else:
         print(f"  [calcul]   {folder.name}")
-        u, v, p, hist = run_simulation(prm, verbose=True)
-        save_run(prm, u, v, p, hist, root=RUNS_DIR)
+        u, v, p, hist, phys = run_simulation(prm, verbose=True)
+        save_run(prm, u, v, p, hist, phys, root=RUNS_DIR)
     return prm, u, v, p
 
 
@@ -131,10 +131,11 @@ def study(base):
 # ----------------------------------------------------------------------------
 # Figures
 # ----------------------------------------------------------------------------
-def plot_errors(results, filename="convergence_errors.png"):
+def plot_errors(results, Re=None, filename="convergence_errors.png"):
     fig, axes = plt.subplots(1, len(results), figsize=(6.5 * len(results), 5), squeeze=False)
     labels = {"u": r"$E_u$", "p": r"$E_p$"}
     marks  = {"u": "o-",     "p": "^-"}
+    re_str = f" — Re = {Re}" if Re is not None else ""
 
     for ax, (m, res) in zip(axes[0], results.items()):
         dx = res["dx"]
@@ -143,7 +144,7 @@ def plot_errors(results, filename="convergence_errors.png"):
         e0 = res["err"]["u"][0]                       # pentes 1 et 2 ancrées sur E_u
         for order, ls in ((1, ":"), (2, "-.")):
             ax.loglog(dx, e0 * (dx / dx[0]) ** order, "k" + ls, lw=0.8, label=f"pente {order}")
-        ax.set(title=f"Méthode {m} (réf. N = {N_REF})", xlabel=r"$\Delta x$", ylabel="Erreur")
+        ax.set(title=f"Méthode {m}{re_str} (réf. N = {N_REF})", xlabel=r"$\Delta x$", ylabel="Erreur")
         ax.grid(True, which="both", ls=":")
         ax.legend()
     plt.tight_layout()
@@ -155,6 +156,8 @@ def plot_errors(results, filename="convergence_errors.png"):
 def plot_centerline(results, Re=None, filename="convergence_centerline_u.png"):
     fig, axes = plt.subplots(1, len(results), figsize=(5.5 * len(results), 5),
                              sharey=True, squeeze=False)
+    re_str = f" — Re = {Re}" if Re is not None else ""
+
     for ax, (m, res) in zip(axes[0], results.items()):
         for N, prof in res["profiles"].items():
             ax.plot(prof, np.linspace(0, 1, N), label=f"N = {N}")
@@ -162,7 +165,7 @@ def plot_centerline(results, Re=None, filename="convergence_centerline_u.png"):
         ax.plot(ref, np.linspace(0, 1, ref.size), "k--", lw=1, label=f"réf. N = {N_REF}")
         if Re in U_GHIA:                                   # points de Ghia et al. (1982)
             ax.plot(U_GHIA[Re], Y_GHIA, "ro", mfc="none", ms=5, label="Ghia et al.")
-        ax.set(title=f"Méthode {m}", xlabel=r"$u(x = L/2,\ y)$")
+        ax.set(title=f"Méthode {m}{re_str}", xlabel=r"$u(x = L/2,\ y)$")
         ax.grid(True, ls=":")
         ax.legend()
     axes[0][0].set_ylabel(r"$y/L$")
@@ -177,8 +180,8 @@ if __name__ == "__main__":
     # tmax commun, assez grand pour que le champ soit établi (~13 s à Re = 100) ;
     # tol_steady = 0 : pas d'arrêt anticipé, tous les runs sont comparés au même instant ;
     # tol_abs / n_iter_max_p : erreur de SOR négligeable devant les erreurs d'espace.
-    base = Params(tmax=15.0, tol_steady=0.0, tol_rel=0.0, tol_abs=1e-4, n_iter_max_p=1000)
+    base = Params(Re=100,tmax=40.0, tol_steady=0.0, tol_rel=0.0, tol_abs=5e-4, n_iter_max_p=300)
     results = study(base)
-    plot_errors(results)
-    plot_centerline(results, Re=base.Re)
+    plot_errors(results, Re=base.Re, filename=f"convergence_errors_Re{base.Re}.png")
+    plot_centerline(results, Re=base.Re, filename=f"convergence_centerline_u_Re{base.Re}.png")
     plt.show()

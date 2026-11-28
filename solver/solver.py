@@ -57,7 +57,8 @@ def run_simulation(prm, verbose=True):
     p = np.zeros((prm.Nx, prm.Ny))
 
     fig = None                                              # figure du tracé en direct
-    hist = {"t": [], "div": [], "n_pressure": [], "du_dt": [], "K": [], "P_lid": []}
+    hist = {"t": [], "div": [], "n_pressure": [], "du_dt": []}
+    phys = {"t": [], "K": [], "P_lid": []}
 
     # ----------------------------------------------------------------------------
     # Chronométrage : temps cumulé par étape, étiqueté avec la méthode utilisée
@@ -76,8 +77,9 @@ def run_simulation(prm, verbose=True):
         hist["div"].append(div)
         hist["n_pressure"].append(n_iter)
         hist["du_dt"].append(du)
-        hist["K"].append(kinetic_energy(u, v, dx, dy, rho))
-        hist["P_lid"].append(lid_power(u, v, dx, dy, rho, nu, U_t))
+        phys["t"].append(t)
+        phys["K"].append(kinetic_energy(u, v, dx, dy, rho))
+        phys["P_lid"].append(lid_power(u, v, dx, dy, rho, nu, U_t))
         if verbose:
             print(f"it {n:6d}  t={t:7.3f}  it_p={n_iter:4d}  res_p={res:.2e}  "
                   f"rms(div)={div:.2e}  max|div|={div_max:.2e}  max|du/dt|={du:.2e}")
@@ -143,4 +145,4 @@ def run_simulation(prm, verbose=True):
         for nom, duree in temps.items():
             print(f"{nom:<40} {duree:8.3f} s")
 
-    return u, v, p, hist
+    return u, v, p, hist, phys
