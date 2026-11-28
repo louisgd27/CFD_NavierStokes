@@ -10,6 +10,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 #CM_TO_INCH = 1.0 / 2.54
+LABELS = {"K": "K [J/m]", "P_lid": "P_lid [W/m]", "div": "rms(div) [1/s]",
+          "du_dt": "max|du/dt| [m/s²]", "n_pressure": "it. Poisson"}
 
 def make_grid(prm):
     """Grilles X, Y de taille (Nx, Ny), indexées [i, j] <-> (x, y)."""
@@ -118,11 +120,24 @@ def plot_history(hist):
                              sharex=True, squeeze=False)
     for ax, key in zip(axes[:, 0], keys):
         ax.plot(hist["t"], hist[key])
-        ax.set_ylabel(key)
+        ax.set_ylabel(LABELS.get(key, key))
         ax.grid(alpha=0.3)
     axes[-1, 0].set_xlabel("t [s]")
     fig.tight_layout()
     return fig
+
+def plot_phys(phys):
+    """Trace K(t) et P_lid(t), chacun sur sa propre figure. Renvoie {nom: fig}."""
+    figures = {}
+    for key in ("K", "P_lid"):
+        fig, ax = plt.subplots(figsize=(7, 4))
+        ax.plot(phys["t"], phys[key])
+        ax.set_xlabel("t [s]")
+        ax.set_ylabel(LABELS.get(key, key))
+        ax.grid(alpha=0.3)
+        fig.tight_layout()
+        figures[key] = fig
+    return figures
 
 def save_figure(fig, path, dpi=200):
     """Enregistre une figure (l'extension de `path` donne le format : .png, .pdf...)."""
