@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import matplotlib.pyplot as plt
 
 from postprocess.save_load import load_run, latest_run
-from postprocess.plots import plot_field, plot_history, plot_phys, save_figure
+from postprocess.plots import plot_fields, plot_history, plot_phys, plot_ghia, save_figure
 
 # ----------------------------------------------------------------------------
 # Réglages
@@ -28,6 +28,7 @@ SAVE_FIGURES = False     # True : enregistre aussi les .png dans le dossier du r
 FIELDS = ["Velocity", "Pressure"] # Liste des champs à tracer
 PLOT_HISTORY = True      # True pour tracer l'historique des résidus
 PLOT_PHYS = True         # K(t) et P_lid(t)
+PLOT_GHIA = True         # profil u(x = L/2, y) comparé aux points de Ghia et al.
 
 def main():
     # Priorité : argument ligne de commande > RUN_FOLDER > dernier run
@@ -48,7 +49,8 @@ def main():
     figures = {}
     # Génération d'une figure pour chaque champ demandé
     for field_name in FIELDS:
-        figures[f"field_{field_name}"] = plot_field(prm, u, v, p, FIELD=field_name, t=t_final)
+        figures[f"field_{field_name}"] = plot_fields(prm, u, v, p, t=t_final,
+                                                     fields=[field_name])
 
     # Ajout du tracé de l'historique si activé et données disponibles
     if PLOT_HISTORY and len(hist.get("t", [])) > 1:
@@ -57,6 +59,9 @@ def main():
     if PLOT_PHYS and len(phys.get("t", [])) > 1:
         for name, fig in plot_phys(phys).items():
             figures[f"phys_{name}"] = fig
+    
+    if PLOT_GHIA:
+        figures["ghia"] = plot_ghia(prm, u)
 
     # Sauvegarde des figures si demandé
     if SAVE_FIGURES:
