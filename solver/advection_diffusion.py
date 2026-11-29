@@ -66,22 +66,61 @@ def update_phi_method_2(phi_n, u, v, dx, dy, dt, nu):
 
 
 @njit(cache=True)
-def update_phi_method_3(phi_n, u, v, dx, dy, dt, nu):
-    """Lax-Friedrichs (ordre 1) + diffusion physique.
-    Attention : très diffusif (visc. numérique ~ dx^2/(4 dt)), peu adapté ici."""
-    Nx, Ny = phi_n.shape
-    phi_np1 = phi_n.copy()
+def _rhs_phi(phi, u, v, dx, dy, nu):
+    """Second membre L(phi) = -u.grad(phi) + nu*lap(phi).
+    Advection : upwind décentré ordre 3 (Kawamura-Kuwahara), centré ordre 2 sur les
+    nœuds adjacents aux parois (dû au stencil). Diffusion : centré ordre 2.
+    Les nœuds de bord ne sont pas touchés (L = 0) > conditions aux limites appliquées comme pour les autres méthodes."""
+    Nx, Ny = phi.shape
+    L = np.zeros_like(phi)
+    inv6dx = 1.0 / (6.0 * dx)
+    inv6dy = 1.0 / (6.0 * dy)
+    inv2dx = 1.0 / (2.0 * dx)
+    inv2dy = 1.0 / (2.0 * dy)
+    inv_dx2 = 1.0 / (dx * dx)
+    inv_dy2 = 1.0 / (dy * dy)
     for i in range(1, Nx - 1):
         for j in range(1, Ny - 1):
-            c = phi_n[i, j]
-            dTdx = (phi_n[i + 1, j] - phi_n[i - 1, j]) / (2.0 * dx)
-            dTdy = (phi_n[i, j + 1] - phi_n[i, j - 1]) / (2.0 * dy)
-            sumx = phi_n[i + 1, j] - 2.0 * c + phi_n[i - 1, j]
-            sumy = phi_n[i, j + 1] - 2.0 * c + phi_n[i, j - 1]
-            adv = u[i, j] * dTdx + v[i, j] * dTdy
-            phi_np1[i, j] = (c - dt * adv + 0.25 * (sumx + sumy)
-                             + dt * nu * (sumx / dx**2 + sumy / dy**2))
-    return phi_np1
+            c = phi[i, j]
+
+            # advection selon x
+            if 2 <= i <= Nx - 3:
+                if u[i, j] > 0.0:
+                    dpx = (phi[i - 2, j] - 6.0 * phi[i - 1, j] + 3.0 * c
+                           + 2.0 * phi[i + 1, j]) * inv6dx
+                else:
+                    dpx = (-phi[i + 2, j] + 6.0 * phi[i + 1, j] - 3.0 * c
+                           - 2.0 * phi[i - 1, j]) * inv6dx
+            else:
+                dpx = (phi[i + 1, j] - phi[i - 1, j]) * inv2dx
+
+            # advection selon y
+            if 2 <= j <= Ny - 3:
+                if v[i, j] > 0.0:
+                    dpy = (phi[i, j - 2] - 6.0 * phi[i, j - 1] + 3.0 * c
+                           + 2.0 * phi[i, j + 1]) * inv6dy
+                else:
+                    dpy = (-phi[i, j + 2] + 6.0 * phi[i, j + 1] - 3.0 * c
+                           - 2.0 * phi[i, j - 1]) * inv6dy
+            else:
+                dpy = (phi[i, j + 1] - phi[i, j - 1]) * inv2dy
+
+            # diffusion centrée ordre 2
+            d2x = (phi[i + 1, j] - 2.0 * c + phi[i - 1, j]) * inv_dx2
+            d2y = (phi[i, j + 1] - 2.0 * c + phi[i, j - 1]) * inv_dy2
+
+            L[i, j] = -u[i, j] * dpx - v[i, j] * dpy + nu * (d2x + d2y)
+    return L
+
+
+@njit(cache=True)
+def update_phi_method_3(phi_n, u, v, dx, dy, dt, nu):
+    """RK3 de Heun (3 évaluations) + upwind ordre 3 (advection) + centré ordre 2 (diffusion).
+    u et v sont figés pendant les 3 étages."""
+    k1 = _rhs_phi(phi_n, u, v, dx, dy, nu)
+    k2 = _rhs_phi(phi_n + (dt / 3.0) * k1, u, v, dx, dy, nu)
+    k3 = _rhs_phi(phi_n + (2.0 * dt / 3.0) * k2, u, v, dx, dy, nu)
+    return phi_n + (dt / 4.0) * (k1 + 3.0 * k3)
 
 ADVECTION_DIFFUSION_SOLVERS = {1: update_phi_method_1,
                                2: update_phi_method_2,
