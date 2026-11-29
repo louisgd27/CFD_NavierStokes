@@ -8,7 +8,7 @@ depuis main.py (au moment du run) ou plot_from_file.py (a posteriori).
 """
 import numpy as np
 import matplotlib.pyplot as plt
-from ghia import Y_GHIA, U_GHIA 
+from postprocess.ghia import Y_GHIA, U_GHIA 
 
 #CM_TO_INCH = 1.0 / 2.54
 LABELS = {"K": "K [J/m]", "P_lid": "P_lid [W/m]", "div": "rms(div) [1/s]",

@@ -28,9 +28,9 @@ class Params:
     Nx: int = 81             # nombre de noeuds en x
 
     # --- Temps ---
-    tmax: float = 40.0
+    tmax: float = 100.0
     dt_fixed: float = None   # None -> dt automatique (critère explicite)
-    safety: float = 0.9      # facteur de sécurité sur le dt automatique
+    safety: float = 1      # facteur de sécurité sur le dt automatique
 
     # --- Méthodes ---
     advection_diffusion_method: int = 1       # 1 upwind 1, 2 Lax-Wendroff, 3 RK3 + upwind 3
@@ -40,7 +40,7 @@ class Params:
     w: float = None          # None -> w optimal théorique
     n_iter_max_p: int = 100
     tol_rel: float = 0.0
-    tol_abs: float = 1e-4
+    tol_abs: float = 5e-4
 
     # --- Arrêt ---
     tol_steady: float = 3e-4
