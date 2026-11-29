@@ -7,6 +7,13 @@ Les grandeurs dérivées (nu, dx, dt, Nt, w) sont calculées, pas saisies.
 import math
 from dataclasses import dataclass
 
+# Limites de stabilité théoriques par méthode d'advection-diffusion
+#   cfl_max : (|u|/dx + |v|/dy) * dt     fo_max : nu * dt / dx^2  (maillage carré)
+STABILITY_LIMITS = {
+    1: {"cfl_max": 1.0, "fo_max": 0.25},   # Euler + upwind 1
+    2: {"cfl_max": 0.7, "fo_max": 0.25},   # Lax-Wendroff
+    3: {"cfl_max": 1.6, "fo_max": 0.31},   # RK3 + upwind 3
+}
 
 @dataclass
 class Params:
@@ -18,21 +25,22 @@ class Params:
     rho: float = 1.0
 
     # --- Maillage (uniforme, dx = dy) ---
-    Nx: int = 41             # nombre de noeuds en x
+    Nx: int = 81             # nombre de noeuds en x
 
     # --- Temps ---
     tmax: float = 40.0
     dt_fixed: float = None   # None -> dt automatique (critère explicite)
+    safety: float = 0.9      # facteur de sécurité sur le dt automatique
 
     # --- Méthodes ---
-    advection_diffusion_method: int = 1       # 1 upwind, 2 Lax-Wendroff, 3 Lax-Friedrichs (advection/diffusion)
+    advection_diffusion_method: int = 1       # 1 upwind 1, 2 Lax-Wendroff, 3 RK3 + upwind 3
     pressure_method: int = 1      # 1 SOR, 2 xxx
-    
+        
     # --- Pression (SOR) ---
     w: float = None          # None -> w optimal théorique
-    n_iter_max_p: int = 300
+    n_iter_max_p: int = 100
     tol_rel: float = 0.0
-    tol_abs: float = 5e-4
+    tol_abs: float = 1e-4
 
     # --- Arrêt ---
     tol_steady: float = 3e-4
@@ -59,12 +67,33 @@ class Params:
         return 1 + int(round(self.Ly / self.dx))
 
     @property
+    def limits(self):
+        return STABILITY_LIMITS[self.advection_diffusion_method]
+
+    @property
     def dt(self):
         if self.dt_fixed is not None:
             return self.dt_fixed
-        return 0.5 / (self.U0 / self.dx + self.U0 / self.dy
-                      + 2.0 * self.nu * (1.0 / self.dx**2 + 1.0 / self.dy**2))
+        lim = self.limits
+        inv_dt = ((self.U0 / self.dx + self.U0 / self.dy) / lim["cfl_max"]
+                  + self.nu / (lim["fo_max"] * self.dx**2))
+        return self.safety / inv_dt
+    
+    @property
+    def fo(self):
+        return self.nu * self.dt / self.dx**2
 
+    @property
+    def cfl(self):
+        """CFL a priori, avec U0 comme vitesse de référence (somme x + y)."""
+        return self.dt * (self.U0 / self.dx + self.U0 / self.dy)
+
+    @property
+    def stab_ratio(self):
+        """Taux d'utilisation de la marge de stabilité théorique (doit rester <= 1)."""
+        lim = self.limits
+        return self.cfl / lim["cfl_max"] + self.fo / lim["fo_max"]
+    
     @property
     def Nt(self):
         return int(math.ceil(self.tmax / self.dt))

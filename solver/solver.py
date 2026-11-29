@@ -51,6 +51,16 @@ def run_simulation(prm, verbose=True):
     dx, dy, dt = prm.dx, prm.dy, prm.dt
     rho, nu = prm.rho, prm.nu
 
+    # Rappel de la stabilité
+    if verbose:
+        lim = prm.limits
+        print(f"méthode adv/diff {prm.advection_diffusion_method} : dt={dt:.3e}  Nt={prm.Nt}  "
+              f"CFL={prm.cfl:.2f} (limite {lim['cfl_max']})  "
+              f"Fo={prm.fo:.3f} (limite {lim['fo_max']})  "
+              f"taux de stabilité={prm.stab_ratio:.2f} (<= 1)")
+        if prm.stab_ratio > 1.0:
+            print("ATTENTION : dt au-delà de la limite de stabilité théorique de cette méthode.")
+    
     # État initial : fluide au repos, pression nulle
     u = np.zeros((prm.Nx, prm.Ny))
     v = np.zeros((prm.Nx, prm.Ny))
