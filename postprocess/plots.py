@@ -8,6 +8,7 @@ depuis main.py (au moment du run) ou plot_from_file.py (a posteriori).
 """
 import numpy as np
 import matplotlib.pyplot as plt
+from postprocess.ghia import Y_GHIA, U_GHIA 
 
 #CM_TO_INCH = 1.0 / 2.54
 LABELS = {"K": "K [J/m]", "P_lid": "P_lid [W/m]", "div": "rms(div) [1/s]",
@@ -45,66 +46,33 @@ def get_field_params(FIELD, u, v, p):
     return params[FIELD]
 
 
-def plot_field(prm, u, v, p, FIELD="Velocity", t=None, fig=None, pause=0.0):
-    """Trace un seul champ (selon FIELD) sur une figure matplotlib.
+def plot_fields(prm, u, v, p, t=None, fig=None, pause=0.0,
+                fields=("Velocity", "Pressure")):
+    """Trace un ou plusieurs champs côte à côte (un sous-graphe par champ).
 
-    FIELD : str, nom du champ à tracer ("Velocity" ou "Pressure").
-    t     : temps affiché dans le titre (facultatif).
-    fig   : figure existante à réutiliser (tracé du transitoire), sinon nouvelle.
-    pause : si > 0, met à jour l'affichage pendant `pause` secondes
-            (utilisé par le tracé en direct de run_simulation).
+    fields : noms de champs, voir get_field_params (ex. ("Velocity",)).
+    t      : temps affiché dans le titre (facultatif).
+    fig    : figure existante à réutiliser (tracé du transitoire), sinon nouvelle.
+    pause  : si > 0, met à jour l'affichage pendant `pause` secondes
+             (utilisé par le tracé en direct de run_simulation).
     """
     X, Y = make_grid(prm)
-    data, cmap, label = get_field_params(FIELD, u, v, p)
-
+    n = len(fields)
     if fig is None:
-        fig = plt.figure(figsize=(7,5))
-        # fig = plt.figure(figsize=(10 * CM_TO_INCH, 5 * CM_TO_INCH))
+        fig = plt.figure(figsize=(5.5 * n + 1.5, 5))
     fig.clf()
 
-    ax = fig.add_subplot(111)
-    cs = ax.contourf(X, Y, data, levels=30, cmap=cmap)
-    fig.colorbar(cs, ax=ax).set_label(label, fontsize=14)
-    ax.set_aspect("equal")
-    ax.set_xlabel("x [m]")
-    ax.set_ylabel("y [m]")
-    if t is not None:
-        ax.set_title(f"t = {t:.2f} s")
-
-    fig.tight_layout()
-    if pause > 0:
-        fig.canvas.draw_idle()
-        plt.pause(pause)
-    return fig
-
-
-def plot_fields(prm, u, v, p, t=None, fig=None, pause=0.0):
-    """Module de la vitesse (gauche) et pression (droite).
-
-    t     : temps affiché dans le titre (facultatif).
-    fig   : figure existante à réutiliser (tracé du transitoire), sinon nouvelle.
-    pause : si > 0, met à jour l'affichage pendant `pause` secondes
-            (utilisé par le tracé en direct de run_simulation).
-    """
-    X, Y = make_grid(prm)
-    if fig is None:
-        fig = plt.figure(figsize=(12, 5))
-    fig.clf()
-
-    ax1 = fig.add_subplot(121)
-    cs1 = ax1.contourf(X, Y, np.sqrt(u**2 + v**2), levels=30, cmap="rainbow")
-    fig.colorbar(cs1, ax=ax1).set_label("Velocity [m/s]", fontsize=14)
-    ax1.set_aspect("equal")
-    ax1.set_xlabel("x [m]")
-    ax1.set_ylabel("y [m]")
-    if t is not None:
-        ax1.set_title(f"t = {t:.2f} s")
-
-    ax2 = fig.add_subplot(122)
-    cs2 = ax2.contourf(X, Y, p, levels=30, cmap="coolwarm")
-    fig.colorbar(cs2, ax=ax2).set_label("Pressure [Pa]", fontsize=14)
-    ax2.set_aspect("equal")
-    ax2.set_xlabel("x [m]")
+    for k, name in enumerate(fields, start=1):
+        data, cmap, label = get_field_params(name, u, v, p)
+        ax = fig.add_subplot(1, n, k)
+        cs = ax.contourf(X, Y, data, levels=30, cmap=cmap)
+        fig.colorbar(cs, ax=ax).set_label(label, fontsize=14)
+        ax.set_aspect("equal")
+        ax.set_xlabel("x [m]")
+        if k == 1:
+            ax.set_ylabel("y [m]")
+            if t is not None:
+                ax.set_title(f"t = {t:.2f} s")
 
     fig.tight_layout()
     if pause > 0:
@@ -138,6 +106,39 @@ def plot_phys(phys):
         fig.tight_layout()
         figures[key] = fig
     return figures
+
+def plot_ghia(prm, u, Re=None, fig=None):
+    """u(x = L/2, y) du run, comparé aux points de Ghia et al. (1982).
+
+    Re  : Reynolds du run (par défaut prm.Re). Doit être une clé de U_GHIA,
+          sinon seul le profil calculé est tracé.
+    Les grandeurs sont adimensionnées (y/Ly, u/U0) comme dans l'article.
+    """
+    if Re is None:
+        Re = prm.Re
+    Re = int(round(Re))
+
+    y = np.linspace(0.0, prm.Ly, prm.Ny) / prm.Ly
+    u_center = u[(prm.Nx - 1) // 2, :] / prm.U0       # médiane verticale x = L/2
+
+    if fig is None:
+        fig = plt.figure(figsize=(5.5, 5))
+    fig.clf()
+    ax = fig.add_subplot(111)
+
+    ax.plot(u_center, y, "b-", lw=1.5, label=f"Calcul (N = {prm.Nx})")
+    if Re in U_GHIA:
+        ax.plot(U_GHIA[Re], Y_GHIA, "ro", mfc="none", ms=5, label="Ghia et al. (1982)")
+    else:
+        print(f"Pas de données de Ghia pour Re = {Re} (disponibles : {sorted(U_GHIA)})")
+
+    ax.set_xlabel(r"$u(x = L/2,\ y)\,/\,U_{lid}$")
+    ax.set_ylabel(r"$y/L$")
+    ax.set_title(f"Re = {Re}")
+    ax.grid(True, ls=":")
+    ax.legend()
+    fig.tight_layout()
+    return fig
 
 def save_figure(fig, path, dpi=200):
     """Enregistre une figure (l'extension de `path` donne le format : .png, .pdf...)."""
