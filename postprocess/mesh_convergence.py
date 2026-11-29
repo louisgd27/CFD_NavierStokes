@@ -36,7 +36,7 @@ N_LIST = (21, 41, 81)       # maillages testés
 N_REF = 161                 # maillage de référence
 METHODS = (2,)              # méthodes d'advection-diffusion à comparer
 RECOMPUTE = False           # True : relance tout, même si le dossier du run existe
-FIX_DT = True              # True : dt commun = dt automatique du maillage de référence
+FIX_DT = False              # True : dt commun = dt automatique du maillage de référence
                             #        (isole l'erreur d'espace de l'erreur de temps)
 
 # Dossier séparé des runs normaux : le nom d'un dossier run_* n'encode ni dt, ni
@@ -131,48 +131,54 @@ def study(base):
 # ----------------------------------------------------------------------------
 # Figures
 # ----------------------------------------------------------------------------
-def plot_errors(results, Re=None, filename="convergence_errors.png"):
-    fig, axes = plt.subplots(1, len(results), figsize=(6.5 * len(results), 5), squeeze=False)
+def plot_errors(results, Re=None, prefix="convergence_errors"):
     labels = {"u": r"$E_u$", "p": r"$E_p$"}
     marks  = {"u": "o-",     "p": "^-"}
-    re_str = f" — Re = {Re}" if Re is not None else ""
+    re_title = f" — Re = {Re}" if Re is not None else ""
+    re_file  = f"_Re{Re}" if Re is not None else ""
 
-    for ax, (m, res) in zip(axes[0], results.items()):
+    for m, res in results.items():
+        fig, ax = plt.subplots(figsize=(6.5, 5))
         dx = res["dx"]
         for k in labels:
             ax.loglog(dx, res["err"][k], marks[k], label=labels[k])
         e0 = res["err"]["u"][0]                       # pentes 1 et 2 ancrées sur E_u
         for order, ls in ((1, ":"), (2, "-.")):
             ax.loglog(dx, e0 * (dx / dx[0]) ** order, "k" + ls, lw=0.8, label=f"pente {order}")
-        ax.set(title=f"Méthode {m}{re_str} (réf. N = {N_REF})", xlabel=r"$\Delta x$", ylabel="Erreur")
+
+        ax.set(title=f"Méthode {m}{re_title} (réf. N = {N_REF})",
+               xlabel=r"$\Delta x$", ylabel="Erreur")
         ax.grid(True, which="both", ls=":")
         ax.legend()
-    plt.tight_layout()
-    out = OUT_DIR / filename
-    plt.savefig(out, dpi=150)
-    print(f"\nFigure enregistrée : {out}")
+        plt.tight_layout()
+
+        out = OUT_DIR / f"{prefix}_m{m}{re_file}.png"
+        plt.savefig(out, dpi=150)
+        print(f"Figure enregistrée : {out}")
 
 
-def plot_centerline(results, Re=None, filename="convergence_centerline_u.png"):
-    fig, axes = plt.subplots(1, len(results), figsize=(5.5 * len(results), 5),
-                             sharey=True, squeeze=False)
-    re_str = f" — Re = {Re}" if Re is not None else ""
+def plot_centerline(results, Re=None, prefix="convergence_centerline_u"):
+    re_title = f" — Re = {Re}" if Re is not None else ""
+    re_file  = f"_Re{Re}" if Re is not None else ""
 
-    for ax, (m, res) in zip(axes[0], results.items()):
+    for m, res in results.items():
+        fig, ax = plt.subplots(figsize=(5.5, 5))
         for N, prof in res["profiles"].items():
             ax.plot(prof, np.linspace(0, 1, N), label=f"N = {N}")
         ref = res["ref_profile"]
         ax.plot(ref, np.linspace(0, 1, ref.size), "k--", lw=1, label=f"réf. N = {N_REF}")
         if Re in U_GHIA:                                   # points de Ghia et al. (1982)
             ax.plot(U_GHIA[Re], Y_GHIA, "ro", mfc="none", ms=5, label="Ghia et al.")
-        ax.set(title=f"Méthode {m}{re_str}", xlabel=r"$u(x = L/2,\ y)$")
+
+        ax.set(title=f"Méthode {m}{re_title}",
+               xlabel=r"$u(x = L/2,\ y)$", ylabel=r"$y/L$")
         ax.grid(True, ls=":")
         ax.legend()
-    axes[0][0].set_ylabel(r"$y/L$")
-    plt.tight_layout()
-    out = OUT_DIR / filename
-    plt.savefig(out, dpi=150)
-    print(f"Figure enregistrée : {out}")
+        plt.tight_layout()
+
+        out = OUT_DIR / f"{prefix}_m{m}{re_file}.png"
+        plt.savefig(out, dpi=150)
+        print(f"Figure enregistrée : {out}")
 
 
 # ----------------------------------------------------------------------------
@@ -180,8 +186,8 @@ if __name__ == "__main__":
     # tmax commun, assez grand pour que le champ soit établi (~13 s à Re = 100) ;
     # tol_steady = 0 : pas d'arrêt anticipé, tous les runs sont comparés au même instant ;
     # tol_abs / n_iter_max_p : erreur de SOR négligeable devant les erreurs d'espace.
-    base = Params(Re=100,tmax=40.0, tol_steady=0.0, tol_rel=0.0, tol_abs=5e-4, n_iter_max_p=300)
+    base = Params(Re=100, tmax=40.0, tol_steady=0.0, tol_rel=0.0, tol_abs=5e-4, n_iter_max_p=100)
     results = study(base)
-    plot_errors(results, Re=base.Re, filename=f"convergence_errors_Re{base.Re}.png")
-    plot_centerline(results, Re=base.Re, filename=f"convergence_centerline_u_Re{base.Re}.png")
+    plot_errors(results, Re=base.Re)
+    plot_centerline(results, Re=base.Re)
     plt.show()
