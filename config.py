@@ -48,6 +48,7 @@ class Params:
     # --- Affichage ---
     plot_every: int = 100
     live_plot: bool = False  # True : affiche le transitoire
+    record: bool = False     # True : enregistre les images (vidéo) dans results/frames_{Re}_{Nx}/
 
     # ---------- grandeurs dérivées ----------
     @property

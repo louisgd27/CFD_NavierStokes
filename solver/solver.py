@@ -26,6 +26,7 @@ from solver.pressure import PRESSURE_SOLVERS, source_term, apply_pressure_correc
 from solver.convergence import divergence_norms
 from solver.functions import kinetic_energy, lid_power
 from postprocess.plots import plot_fields, plot_vorticity
+from pathlib import Path
 
 # ----------------------------------------------------------------------------
 # Boucle en temps
@@ -70,6 +71,12 @@ def run_simulation(prm, verbose=True):
     fig_vort = None         # figure du tracé de la vorticité
     hist = {"t": [], "div": [], "n_pressure": [], "du_dt": []}
     phys = {"t": [], "K": [], "P_lid": []}
+    
+    # Dossier de sortie pour les images de la vidéo
+    if prm.record:
+        frames_dir = Path("results") / f"frames_{int(round(prm.Re))}_{prm.Nx}"
+        (frames_dir / "vort").mkdir(parents=True, exist_ok=True)
+        (frames_dir / "fields").mkdir(parents=True, exist_ok=True)
 
     # ----------------------------------------------------------------------------
     # Chronométrage : temps cumulé par étape, étiqueté avec la méthode utilisée
@@ -138,10 +145,14 @@ def run_simulation(prm, verbose=True):
 
         if regular or steady:          # dernier point toujours enregistré
             sample(n, t, n_iter, res, du, prm.U_t(t))
-        if regular and prm.live_plot:  # tracé du transitoire (optionnel)
-            fig = plot_fields(prm, u, v, p, t, fig, pause=0.02)
-            fig_vort = plot_vorticity(prm, u, v, t, fig_vort, pause=0.02)
-
+        if regular and (prm.live_plot or prm.record): # tracé du transitoire et/ou enregistrement (optionnel)
+            pause = 0.02 if prm.live_plot else 0
+            fig = plot_fields(prm, u, v, p, t, fig, pause=pause)
+            fig_vort = plot_vorticity(prm, u, v, t, fig_vort, pause=pause)
+            if prm.record:
+                k = n // prm.plot_every
+                fig.savefig(frames_dir / "fields" / f"fields_{k:05d}.png", dpi=150)
+                fig_vort.savefig(frames_dir / "vort" / f"vort_{k:05d}.png", dpi=150)
         if steady:
             if verbose:
                 print(f"Régime permanent atteint à t = {t:.3f} s (it {n})")
