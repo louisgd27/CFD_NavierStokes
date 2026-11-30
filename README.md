@@ -18,7 +18,7 @@ Méthode à pas fractionnaire (projection) sur grille colocalisée uniforme, tab
 |---|---|---|
 | `advection_diffusion_method` | 1 | Euler explicite, upwind (convection), centré ordre 2 (diffusion) |
 | | 2 | Lax-Wendroff + diffusion centrée ordre 2 |
-| | 3 | Lax-Friedrichs (pas encore fonctionnelle) |
+| | 3 | RK3 + upwind 3 |
 | `pressure_method` | 1 | SOR (sur-relaxation, `w` optimal théorique par défaut) |
 
 ## Structure du projet
