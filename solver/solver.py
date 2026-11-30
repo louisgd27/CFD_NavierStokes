@@ -25,7 +25,7 @@ from solver.advection_diffusion import ADVECTION_DIFFUSION_SOLVERS
 from solver.pressure import PRESSURE_SOLVERS, source_term, apply_pressure_correction
 from solver.convergence import divergence_norms
 from solver.functions import kinetic_energy, lid_power
-from postprocess.plots import plot_fields
+from postprocess.plots import plot_fields, plot_vorticity
 
 # ----------------------------------------------------------------------------
 # Boucle en temps
@@ -66,7 +66,8 @@ def run_simulation(prm, verbose=True):
     v = np.zeros((prm.Nx, prm.Ny))
     p = np.zeros((prm.Nx, prm.Ny))
 
-    fig = None                                              # figure du tracé en direct
+    fig = None              # figure du tracé en direct
+    fig_vort = None         # figure du tracé de la vorticité
     hist = {"t": [], "div": [], "n_pressure": [], "du_dt": []}
     phys = {"t": [], "K": [], "P_lid": []}
 
@@ -139,6 +140,7 @@ def run_simulation(prm, verbose=True):
             sample(n, t, n_iter, res, du, prm.U_t(t))
         if regular and prm.live_plot:  # tracé du transitoire (optionnel)
             fig = plot_fields(prm, u, v, p, t, fig, pause=0.02)
+            fig_vort = plot_vorticity(prm, u, v, t, fig_vort, pause=0.02)
 
         if steady:
             if verbose:
