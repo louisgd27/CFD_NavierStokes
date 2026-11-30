@@ -25,15 +25,15 @@ def source_term(u_star, v_star, dx, dy, dt, rho):
 
 @njit(cache=True)
 def solve_sor(p, f, dx, dy, w, max_iter, tol_rel, tol_abs):
-    """ SOR method to solve the pressure Poisson equation.
+    """ Méthode SOR pour résoudre l'équation de pression.
 
-    unicity of pressure : At the end of each iteration of the pressure solver, subtract mean(P) to P
+    unicité de la pression : À la fin de chaque itération du solveur de pression, soustraire la moyenne de P à P
 
-    Stop when res < tol_rel * ||f|| ou res < tol_abs, or when max_iter is reached 
+    Arrêter lorsque res < tol_rel * ||f|| ou res < tol_abs, ou lorsque max_iter est atteint
     """
     nx, ny = p.shape
 
-    # computed outside the loop for efficiency
+    # Calculés une fois pour éviter de recalculer à chaque itération
     cx = 1.0 / dx**2
     cy = 1.0 / dy**2
     diag = 2.0 * (cx + cy)
@@ -53,7 +53,7 @@ def solve_sor(p, f, dx, dy, w, max_iter, tol_rel, tol_abs):
                         - f[i, j]) / diag
                 p[i, j] = (1.0 - w) * p[i, j] + w * p_gs
 
-        # BC after each iteration (Neumann)
+        # BC après chaque itération (Neumann)
         apply_pressure_boundary_conditions(p)
 
         # unicité : On retire la moyenne de p à chaque itération
