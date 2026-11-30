@@ -23,7 +23,7 @@ from postprocess.plots import plot_fields, plot_history, plot_phys, plot_ghia, p
 # ----------------------------------------------------------------------------
 # Réglages
 # ----------------------------------------------------------------------------
-RUN_FOLDER = "results/run_Re10000_N257_m3_p1"        # ex. "results/run_Re100_N41_m1_p1" ; None = dernier run
+RUN_FOLDER = None        # ex. "results/run_Re100_N41_m1_p1" ; None = dernier run
 SAVE_FIGURES = False     # True : enregistre aussi les .png dans le dossier du run
 FIELDS = ["Velocity"] # Liste des champs à tracer
 PLOT_HISTORY = True      # True pour tracer l'historique des résidus
