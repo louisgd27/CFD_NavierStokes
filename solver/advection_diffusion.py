@@ -68,15 +68,16 @@ def update_phi_method_2(phi_n, u, v, dx, dy, dt, nu):
 @njit(cache=True)
 def _rhs_phi(phi, u, v, dx, dy, nu):
     """Second membre L(phi) = -u.grad(phi) + nu*lap(phi).
-    Advection : upwind décentré ordre 3 (Kawamura-Kuwahara), centré ordre 2 sur les
-    nœuds adjacents aux parois (dû au stencil). Diffusion : centré ordre 2.
-    Les nœuds de bord ne sont pas touchés (L = 0) > conditions aux limites appliquées comme pour les autres méthodes."""
+    Advection : upwind décentré ordre 3 (Kawamura-Kuwahara) à l'intérieur,
+    upwind ordre 1 sur les nœuds adjacents aux parois (stencil KK impossible).
+    Diffusion : centré ordre 2.
+    Les nœuds de bord ne sont pas touchés (L = 0)."""
     Nx, Ny = phi.shape
     L = np.zeros_like(phi)
     inv6dx = 1.0 / (6.0 * dx)
     inv6dy = 1.0 / (6.0 * dy)
-    inv2dx = 1.0 / (2.0 * dx)
-    inv2dy = 1.0 / (2.0 * dy)
+    inv_dx = 1.0 / dx
+    inv_dy = 1.0 / dy
     inv_dx2 = 1.0 / (dx * dx)
     inv_dy2 = 1.0 / (dy * dy)
     for i in range(1, Nx - 1):
@@ -91,8 +92,11 @@ def _rhs_phi(phi, u, v, dx, dy, nu):
                 else:
                     dpx = (-phi[i + 2, j] + 6.0 * phi[i + 1, j] - 3.0 * c
                            - 2.0 * phi[i - 1, j]) * inv6dx
-            else:
-                dpx = (phi[i + 1, j] - phi[i - 1, j]) * inv2dx
+            else:  # nœuds adjacents aux parois : upwind ordre 1
+                if u[i, j] > 0.0:
+                    dpx = (c - phi[i - 1, j]) * inv_dx
+                else:
+                    dpx = (phi[i + 1, j] - c) * inv_dx
 
             # advection selon y
             if 2 <= j <= Ny - 3:
@@ -102,8 +106,11 @@ def _rhs_phi(phi, u, v, dx, dy, nu):
                 else:
                     dpy = (-phi[i, j + 2] + 6.0 * phi[i, j + 1] - 3.0 * c
                            - 2.0 * phi[i, j - 1]) * inv6dy
-            else:
-                dpy = (phi[i, j + 1] - phi[i, j - 1]) * inv2dy
+            else:  # nœuds adjacents aux parois : upwind ordre 1
+                if v[i, j] > 0.0:
+                    dpy = (c - phi[i, j - 1]) * inv_dy
+                else:
+                    dpy = (phi[i, j + 1] - c) * inv_dy
 
             # diffusion centrée ordre 2
             d2x = (phi[i + 1, j] - 2.0 * c + phi[i - 1, j]) * inv_dx2
