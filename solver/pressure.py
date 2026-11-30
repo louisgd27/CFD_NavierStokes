@@ -56,22 +56,17 @@ def solve_sor(p, f, dx, dy, w, max_iter, tol_rel, tol_abs):
         # BC after each iteration (Neumann)
         apply_pressure_boundary_conditions(p)
 
-        # unicity : mean of the pressure field is set to zero
+        # unicité : On retire la moyenne de p à chaque itération
         p_mean = np.mean(p)
         p -= p_mean
 
-        # Break the loop if the residual is below the target
+        # On arrete si le résidu est inférieur à la tolérance relative ou absolue
         res = l2_residual(p, f, dx, dy)
         if res < target:
             break
     return p, n_iter, res
 
-def solve_xxx(p, f, dx, dy, w, max_iter, tol_rel, tol_abs):
-    # w et max_iter ignorés si la méthode n'itère pas
-    ...
-    return p, 1, res          # même retour : (p, n_iter, res)
-
-PRESSURE_SOLVERS = {1: solve_sor, 2: solve_xxx}
+PRESSURE_SOLVERS = {1: solve_sor}
 
 # ----------------------------------------------------------------------------
 # Étape 3 : correction de pression
@@ -79,7 +74,7 @@ PRESSURE_SOLVERS = {1: solve_sor, 2: solve_xxx}
 
 @njit(cache=True)
 def apply_pressure_correction(u_star, v_star, p, dx, dy, dt, rho, U):
-    """ u^{n+1} = u* - dt/rho grad(p)  for the iner nodes, BC are applied after the correction """
+    """ u^{n+1} = u* - dt/rho grad(p)  pour les noeuds internes, on réapplique les conditions aux limites. """
     nx, ny = u_star.shape
     u_np1 = u_star.copy()
     v_np1 = v_star.copy()
