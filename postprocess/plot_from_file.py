@@ -18,17 +18,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import matplotlib.pyplot as plt
 
 from postprocess.save_load import load_run, latest_run
-from postprocess.plots import plot_fields, plot_history, plot_phys, plot_ghia, save_figure
+from postprocess.plots import plot_fields, plot_history, plot_phys, plot_ghia, plot_streamlines, save_figure
 
 # ----------------------------------------------------------------------------
 # Réglages
 # ----------------------------------------------------------------------------
 RUN_FOLDER = None        # ex. "results/run_Re100_N41_m1_p1" ; None = dernier run
 SAVE_FIGURES = False     # True : enregistre aussi les .png dans le dossier du run
-FIELDS = ["Velocity", "Pressure"] # Liste des champs à tracer
+FIELDS = ["Velocity"] # Liste des champs à tracer
 PLOT_HISTORY = True      # True pour tracer l'historique des résidus
 PLOT_PHYS = True         # K(t) et P_lid(t)
-PLOT_GHIA = True         # profil u(x = L/2, y) comparé aux points de Ghia et al.
+PLOT_GHIA = False         # profil u(x = L/2, y) comparé aux points de Ghia et al.
+PLOT_STREAMLINES = False  # True pour tracer les lignes de courant (streamlines) sur le champ de vitesse
 
 def main():
     # Priorité : argument ligne de commande > RUN_FOLDER > dernier run
@@ -62,6 +63,9 @@ def main():
     
     if PLOT_GHIA:
         figures["ghia"] = plot_ghia(prm, u)
+    
+    if PLOT_STREAMLINES:
+        figures["streamlines"] = plot_streamlines(prm, u, v)
 
     # Sauvegarde des figures si demandé
     if SAVE_FIGURES:

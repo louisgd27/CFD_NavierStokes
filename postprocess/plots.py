@@ -8,6 +8,7 @@ depuis main.py (au moment du run) ou plot_from_file.py (a posteriori).
 """
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.colors import SymLogNorm
 from postprocess.ghia import Y_GHIA, U_GHIA 
 
 #CM_TO_INCH = 1.0 / 2.54
@@ -105,6 +106,7 @@ def plot_phys(phys):
         ax.grid(alpha=0.3)
         fig.tight_layout()
         figures[key] = fig
+        print(f"Valeur finale de {key} : {phys[key][-1]:.3e}")
     return figures
 
 def plot_ghia(prm, u, Re=None, fig=None):
@@ -138,6 +140,69 @@ def plot_ghia(prm, u, Re=None, fig=None):
     ax.grid(True, ls=":")
     ax.legend()
     fig.tight_layout()
+    return fig
+
+def plot_streamlines(prm, u, v, density=0.8, color="black", fig=None):
+    """Trace la norme de vitesse avec les lignes de courant superposées."""
+    X, Y = make_grid(prm)
+    velocity_mag = np.sqrt(u**2 + v**2)
+
+    if fig is None:
+        fig = plt.figure(figsize=(6, 5))
+    fig.clf()
+    ax = fig.add_subplot(111)
+
+    cs = ax.contourf(X, Y, velocity_mag, levels=30, cmap="rainbow")
+    ax.streamplot(X[:, 0], Y[0, :], u.T, v.T,
+                  color=color, linewidth=0.7, density=density, arrowstyle="-")
+    ax.set_xlim(0.0, prm.Lx)
+    ax.set_ylim(0.0, prm.Ly)
+    ax.set_aspect("equal")
+    ax.set_xlabel("x [m]")
+    ax.set_ylabel("y [m]")
+    ax.set_title(f"Re = {int(round(prm.Re))}, N = {prm.Nx}")
+    fig.colorbar(cs, ax=ax).set_label("Velocity [m/s]", fontsize=14)
+
+    fig.tight_layout()
+    return fig
+
+def plot_vorticity(prm, u, v, t=None, fig=None, pause=0.0):
+    """Trace la vorticité adimensionnée w*L/U (échelle SymLog) + lignes de courant."""
+    X, Y = make_grid(prm)
+    dv_dx = np.gradient(v, prm.dx, axis=0)
+    du_dy = np.gradient(u, prm.dy, axis=1)
+    omega = (dv_dx - du_dy) * (prm.Lx / prm.U0)
+    # Fonction de courant psi par intégration trapézoïdale de u selon y
+    psi = np.zeros_like(u)
+    psi[:, 1:] = np.cumsum(0.5 * (u[:, :-1] + u[:, 1:]) * prm.dy, axis=1)
+
+    if fig is None:
+        fig = plt.figure(figsize=(6, 5))
+    fig.clf()
+    ax = fig.add_subplot(111)
+
+    norm = SymLogNorm(linthresh=1.0, linscale=0.5, vmin=-30, vmax=30)
+    im = ax.pcolormesh(X, Y, omega, cmap="PRGn_r", norm=norm, shading="gouraud")
+
+    # Iso-contours de psi (boucles fermées continues)
+    levels_psi = [-0.10, -0.07, -0.04, -0.01, -1e-3, 1e-4, 1e-3, 3e-3]
+    ax.contour(X, Y, psi, levels=levels_psi, colors="black", linewidths=0.6, linestyles="solid")
+
+    ax.set_xlim(0.0, prm.Lx)
+    ax.set_ylim(0.0, prm.Ly)
+    ax.set_aspect("equal")
+    titre = f"Re = {int(round(prm.Re))}"
+    if t is not None:
+        titre += f" — t = {t:.2f} s"
+    ax.set_title(titre)
+
+    cbar = fig.colorbar(im, ax=ax, ticks=[-30, -10, -3, -1, 0, 1, 3, 10, 30])
+    cbar.set_label(r"$\omega L / U$", fontsize=14)
+
+    fig.tight_layout()
+    if pause > 0:
+        fig.canvas.draw_idle()
+        plt.pause(pause)
     return fig
 
 def save_figure(fig, path, dpi=200):
