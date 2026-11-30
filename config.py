@@ -30,7 +30,7 @@ class Params:
     # --- Temps ---
     tmax: float = 100.0
     dt_fixed: float = None   # None -> dt automatique (critère explicite)
-    safety: float = 1      # facteur de sécurité sur le dt automatique
+    safety: float = 0.8      # facteur de sécurité sur le dt automatique
 
     # --- Méthodes ---
     advection_diffusion_method: int = 1       # 1 upwind 1, 2 Lax-Wendroff, 3 RK3 + upwind 3
@@ -75,9 +75,9 @@ class Params:
         if self.dt_fixed is not None:
             return self.dt_fixed
         lim = self.limits
-        inv_dt = ((self.U0 / self.dx + self.U0 / self.dy) / lim["cfl_max"]
-                  + self.nu / (lim["fo_max"] * self.dx**2))
-        return self.safety / inv_dt
+        dt_adv = lim["cfl_max"] / (self.U0 / self.dx + self.U0 / self.dy)   # limite advective
+        dt_diff = lim["fo_max"] * self.dx**2 / self.nu                      # limite diffusive
+        return self.safety * min(dt_adv, dt_diff)
     
     @property
     def fo(self):
