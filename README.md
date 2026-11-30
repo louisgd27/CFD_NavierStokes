@@ -20,7 +20,6 @@ Méthode à pas fractionnaire (projection) sur grille colocalisée uniforme, tab
 | | 2 | Lax-Wendroff + diffusion centrée ordre 2 |
 | | 3 | Lax-Friedrichs (pas encore fonctionnelle) |
 | `pressure_method` | 1 | SOR (sur-relaxation, `w` optimal théorique par défaut) |
-| | 2 | `solve_xxx` (à implémenter) |
 
 ## Structure du projet
 
@@ -34,9 +33,12 @@ Méthode à pas fractionnaire (projection) sur grille colocalisée uniforme, tab
 │   ├── advection_diffusion.py  # étape 1 (méthodes 1, 2, 3)
 │   ├── pressure.py           # étapes 2 et 3 (SOR, ...) + correction
 │   ├── boundary.py           # conditions aux limites (vitesse, pression)
+│   ├── functions.py          # calcul de K(t) et P_lid(t)
 │   └── convergence.py        # résidu L2, divergence
 ├── postprocess/
 │   ├── save_load.py          # sauvegarde / rechargement d'un run
+│   ├── ghia.py               # valeurs issues du papier de Ghia pour différents Re
+│   ├── mesh_convergence.py   # étude de convergence en maillage
 │   ├── plots.py              # fonctions de tracé
 │   └── plot_from_file.py     # tracé a posteriori d'un run sauvegardé
 └── results/                  # sorties des runs (ignoré par git)
@@ -60,23 +62,40 @@ python main.py
 
 Le run affiche la figure finale (vitesse, pression) et sauvegarde les résultats. La simulation s'arrête à `tmax` ou dès que `max|du/dt| < tol_steady`.
 
-**Paramètres principaux** (tous dans `config.py`, les grandeurs dérivées `nu`, `dx`, `dt`, `Nt`, `w_sor` sont calculées) :
+**Paramètres principaux** (tous dans `config.py`, objet `Params` ; valeurs par défaut entre parenthèses) :
 
 | Paramètre | Rôle |
 |---|---|
-| `Re`, `U0`, `Lx`, `Ly`, `rho` | physique |
-| `Nx` | nombre de noeuds en x (maillage uniforme, `dx = dy`) |
-| `tmax`, `dt_fixed` | temps final ; `None` = `dt` automatique (critère explicite) |
-| `advection_diffusion_method`, `pressure_method` | choix des méthodes |
-| `w`, `n_iter_max_p`, `tol_rel`, `tol_abs` | solveur de pression (`w=None` : valeur optimale) |
-| `tol_steady` | critère de régime permanent |
-| `plot_every`, `live_plot` | fréquence d'échantillonnage de l'historique ; tracé du transitoire |
+| `Re` (100), `U0` (1), `Lx`, `Ly` (1), `rho` (1) | physique (`nu = U0·Lx/Re`) |
+| `Nx` (81) | nombre de noeuds en x (maillage uniforme, `dx = dy`) ; `Ny` est déduit de `Ly/dx` |
+| `tmax` (100), `dt_fixed` | temps final ; `dt_fixed = None` = `dt` automatique |
+| `safety` (0,8) | facteur de sécurité du `dt` automatique |
+| `advection_diffusion_method` (1), `pressure_method` (1) | choix des méthodes |
+| `w` (`None`), `n_iter_max_p` (100), `tol_rel` (0), `tol_abs` (5e-4) | solveur de pression (`w=None` : `w` optimal théorique) |
+| `tol_steady` (3e-4) | critère de régime permanent |
+| `plot_every` (100), `live_plot` (`False`) | fréquence d'échantillonnage de l'historique ; tracé du transitoire |
+| `record` (`False`) | enregistre les images du transitoire dans `results/frames_{Re}_{Nx}/` |
+
+**Grandeurs dérivées** (calculées, pas saisies) : `nu`, `dx`, `dy`, `Ny`, `dt`, `Nt`, `w_sor`, ainsi que les diagnostics de stabilité `cfl`, `fo` et `stab_ratio` (`cfl/cfl_max + fo/fo_max`, doit rester ≤ 1).
+
+**Pas de temps automatique** : `dt = safety × min(dt_adv, dt_diff)` avec
+`dt_adv = cfl_max / (U0/dx + U0/dy)` et `dt_diff = fo_max · dx² / nu`.
+Les limites `STABILITY_LIMITS` dépendent de la méthode :
+
+| Méthode | `cfl_max` | `fo_max` |
+|---|---|---|
+| 1 (Euler + upwind 1) | 1,0 | 0,25 |
+| 2 (Lax-Wendroff) | 0,7 | 0,25 |
+| 3 (RK3 + upwind 3) | 1,6 | 0,31 |
+
+Le CFL est calculé a priori avec `U0` comme vitesse de référence.
 
 **Sorties** : chaque run écrit dans `results/run_Re{Re}_N{Nx}_m{méthode adv.}_p{méthode pression}/`
 
 - `fields.npz` : champs finaux `u`, `v`, `p`
 - `history.npz` : historique échantillonné (`t`, `div`, `n_pressure`, `du_dt`)
 - `params.json` : paramètres du run
+- `phys[]` : K(t) et P_lid(t) échantilloné
 
 **Re-tracer un run sauvegardé** (sans relancer le calcul) :
 
@@ -94,7 +113,7 @@ Sans argument, c'est le dernier run modifié qui est tracé.
 ## Avancement
 
 - [x] Solveur par projection (méthodes 1 et 2, SOR), sauvegarde et post-traitement
-- [ ] Diagnostics `K(t)` et `P(t)` (énergie cinétique, puissance injectée par le couvercle)
-- [ ] Validation à Re = 100 (profils de Ghia et al. 1982) et étude de convergence en maillage
-- [ ] Re < 7500 : évolution de la topologie, loi d'échelle de `P(Re)`
-- [ ] Haut Reynolds et perte de stationnarité (Re ≳ 8000)
+- [x] Diagnostics `K(t)` et `P(t)` (énergie cinétique, puissance injectée par le couvercle)
+- [x] Validation à Re = 100 (profils de Ghia et al. 1982) et étude de convergence en maillage
+- [x] Re < 7500 : évolution de la topologie, loi d'échelle de `P(Re)`
+- [x] Haut Reynolds et perte de stationnarité (Re ≳ 8000)
