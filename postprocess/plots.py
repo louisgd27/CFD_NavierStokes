@@ -6,6 +6,7 @@ Chaque fonction renvoie la figure ; c'est l'appelant qui fait plt.show().
 Pour ajouter un nouveau graphe, ajouter une fonction ici puis l'appeler
 depuis main.py (au moment du run) ou plot_from_file.py (a posteriori).
 """
+from matplotlib.colors import LogNorm
 import numpy as np
 import matplotlib.pyplot as plt
 from postprocess.ghia import Y_GHIA, U_GHIA 
@@ -14,6 +15,8 @@ from postprocess.ghia import Y_GHIA, U_GHIA
 LABELS = {"K": "K [J/m]", "P_lid": "P_lid [W/m]", "div": "rms(div) [1/s]",
           "du_dt": "max|du/dt| [m/s²]", "n_pressure": "it. Poisson"}
 
+STREAMLINES = False
+
 def make_grid(prm):
     """Grilles X, Y de taille (Nx, Ny), indexées [i, j] <-> (x, y)."""
     x = np.linspace(0.0, prm.Lx, prm.Nx)
@@ -21,7 +24,7 @@ def make_grid(prm):
     return np.meshgrid(x, y, indexing="ij")
 
 
-def get_field_params(FIELD, u, v, p):
+def get_field_params(FIELD, u, v, p, N):
     """Renvoie les paramètres de tracé associés à FIELD.
 
     Retourne
@@ -30,11 +33,15 @@ def get_field_params(FIELD, u, v, p):
     cmap  : colormap associée
     label : titre de la colorbar
     """
+    dx = 1/N
     params = {
         "Velocity": (np.sqrt(u**2 + v**2), "rainbow", "Velocity [m/s]"),
         "X-Velocity": (u, "rainbow", "X-Velocity [m/s]"),
         "Y-Velocity": (v, "rainbow", "Y-Velocity [m/s]"),
         "Pressure": (p, "coolwarm", "Pressure [Pa]"),
+        "Vorticity": (np.gradient(v, dx, axis=0, edge_order=1)
+                  - np.gradient(u, dx, axis=1, edge_order=1),
+                  "rainbow", "Vorticity [1/s]"),
         
         # Exemples d'ajouts possibles, sous réserve d'ajouter les grad en paramètres:
         # "Vorticity": (np.gradient(v, axis=0) - np.gradient(u, axis=1), "seismic", "Vorticity [1/s]"),
@@ -63,9 +70,18 @@ def plot_fields(prm, u, v, p, t=None, fig=None, pause=0.0,
     fig.clf()
 
     for k, name in enumerate(fields, start=1):
-        data, cmap, label = get_field_params(name, u, v, p)
+        data, cmap, label = get_field_params(name, u, v, p, prm.Nx)
         ax = fig.add_subplot(1, n, k)
-        cs = ax.contourf(X, Y, data, levels=30, cmap=cmap)
+        cs = ax.contourf(X, Y, data, levels=10, cmap=cmap) #, levels=np.linspace(0, 0.5, 31), vmin=0, vmax=1.0
+        """# Niveaux log entre data.min() et data.max()
+        dmin = np.nanmin(data[data > 0])   # exclure les zéros/négatifs
+        dmax = np.nanmax(data)
+        levels = np.logspace(np.log10(dmin), np.log10(dmax), 20)
+
+        cs = ax.contourf(X, Y, data, levels=levels,
+                     cmap=cmap, norm=LogNorm(vmin=dmin, vmax=dmax))"""
+        if STREAMLINES:
+            ax.streamplot(X[:, 0], Y[0, :], u.T, v.T, color='black', linewidth=1, density=1.2, arrowstyle="-")
         fig.colorbar(cs, ax=ax).set_label(label, fontsize=14)
         ax.set_aspect("equal")
         ax.set_xlabel("x [m]")
@@ -97,6 +113,7 @@ def plot_history(hist):
 def plot_phys(phys):
     """Trace K(t) et P_lid(t), chacun sur sa propre figure. Renvoie {nom: fig}."""
     figures = {}
+    print("")
     for key in ("K", "P_lid"):
         fig, ax = plt.subplots(figsize=(7, 4))
         ax.plot(phys["t"], phys[key])
@@ -105,6 +122,7 @@ def plot_phys(phys):
         ax.grid(alpha=0.3)
         fig.tight_layout()
         figures[key] = fig
+        print(f"Valeur finale de {key} : {phys[key][-1]:.3e}")
     return figures
 
 def plot_ghia(prm, u, Re=None, fig=None):
