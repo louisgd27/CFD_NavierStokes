@@ -34,7 +34,7 @@ from postprocess.save_load import run_folder, save_run, load_run
 # ----------------------------------------------------------------------------
 N_LIST = (21, 41, 81)       # maillages testés
 N_REF = 161                 # maillage de référence
-METHODS = (2,)              # méthodes d'advection-diffusion à comparer
+METHODS = (1,)              # méthodes d'advection-diffusion à comparer
 RECOMPUTE = False           # True : relance tout, même si le dossier du run existe
 FIX_DT = False              # True : dt commun = dt automatique du maillage de référence
                             #        (isole l'erreur d'espace de l'erreur de temps)
